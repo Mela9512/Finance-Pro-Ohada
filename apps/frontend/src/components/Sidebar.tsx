@@ -167,7 +167,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       label: 'INTELLIGENCE',
       items: [
-        { id: 'ai' as ModuleId, label: 'FinancePro Intelligence', icon: Bot, badge: '5', badgeVariant: 'purple' },
+        { id: 'ai' as ModuleId, label: 'MELO COMPTA Intelligence', icon: Bot, badge: '5', badgeVariant: 'purple' },
       ]
     },
     {
@@ -227,11 +227,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-lg shrink-0"
             style={{ background: 'linear-gradient(135deg, #6B4EFF 0%, #8B72FF 100%)' }}
           >
-            <span className="font-extrabold text-white text-base">FP</span>
+            <span className="font-extrabold text-white text-base">MC</span>
           </div>
           {!isCollapsed && (
             <div>
-              <div className="font-black text-white text-sm tracking-wide leading-tight">FinancePro</div>
+              <div className="font-black text-white text-sm tracking-wide leading-tight">MELO COMPTA</div>
               <div className="text-[10px] font-extrabold tracking-widest uppercase" style={{ color: '#A78BFA' }}>
                 SYSCOHADA
               </div>

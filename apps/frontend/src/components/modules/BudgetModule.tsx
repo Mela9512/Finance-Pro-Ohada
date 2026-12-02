@@ -630,7 +630,7 @@ export const BudgetModule: React.FC = () => {
                 : '🟢 Maîtrisé'}
             </span>
           </div>
-          <span className="text-[10px] font-semibold text-slate-400">Règles de gestion FinancePro</span>
+          <span className="text-[10px] font-semibold text-slate-400">Règles de gestion MELO COMPTA</span>
         </div>
 
       </div>
@@ -1983,7 +1983,7 @@ export const BudgetModule: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-900 uppercase">🤖 SUGGESTION BUDGÉTAIRE IA 2026</h3>
-                  <p className="text-xs text-slate-500 font-medium">FinancePro Intelligence • Analyse prédictive automatique</p>
+                  <p className="text-xs text-slate-500 font-medium">MELO COMPTA Intelligence • Analyse prédictive automatique</p>
                 </div>
               </div>
               <button onClick={() => setShowAiSuggestModal(false)} className="text-xs font-bold text-slate-400 hover:text-slate-600">✕</button>
@@ -2456,7 +2456,7 @@ export const BudgetModule: React.FC = () => {
               >
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 text-white flex items-center justify-center font-bold">🤖</div>
-                  <strong className="text-slate-900 font-extrabold group-hover:text-violet-700">Générer avec FinancePro Intelligence</strong>
+                  <strong className="text-slate-900 font-extrabold group-hover:text-violet-700">Générer avec MELO COMPTA Intelligence</strong>
                 </div>
                 <p className="text-[11px] text-slate-500 font-medium">Construction automatique basée sur l'historique 2024-2026, l'inflation et la saisonnalité.</p>
               </button>

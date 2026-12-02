@@ -45,7 +45,7 @@ export const Step6Banque: React.FC<StepProps> = ({ data, onChange, onNext, onPre
         </div>
         <div>
           <h2 className="text-lg font-extrabold text-slate-900">Banque & Trésorerie</h2>
-          <p className="text-xs text-slate-500 mt-1">Configurez votre banque principale et vos caisses. FinancePro OHADA importera automatiquement vos relevés pour le rapprochement bancaire.</p>
+          <p className="text-xs text-slate-500 mt-1">Configurez votre banque principale et vos caisses. MELO COMPTA importera automatiquement vos relevés pour le rapprochement bancaire.</p>
         </div>
       </div>
 
@@ -114,7 +114,7 @@ export const Step6Banque: React.FC<StepProps> = ({ data, onChange, onNext, onPre
       </div>
 
       <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4 text-xs text-teal-800">
-        <span className="font-extrabold">🏦 Import automatique :</span> Une fois configuré, FinancePro OHADA importera vos relevés bancaires (format OFX/CSV) pour effectuer le rapprochement bancaire automatiquement.
+        <span className="font-extrabold">🏦 Import automatique :</span> Une fois configuré, MELO COMPTA importera vos relevés bancaires (format OFX/CSV) pour effectuer le rapprochement bancaire automatiquement.
       </div>
 
       <div className="flex justify-between pt-4 border-t border-slate-100">

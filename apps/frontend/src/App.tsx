@@ -37,7 +37,7 @@ const FullScreenLoader: React.FC = () => (
   <div className="flex h-screen w-screen items-center justify-center bg-[#F8F7FF]">
     <div className="flex flex-col items-center gap-3">
       <div className="w-10 h-10 rounded-full border-4 border-[#6B4EFF] border-t-transparent animate-spin" />
-      <span className="text-[#6B4EFF] text-xs font-bold tracking-wider">FinancePro OHADA</span>
+      <span className="text-[#6B4EFF] text-xs font-bold tracking-wider">MELO COMPTA</span>
     </div>
   </div>
 );

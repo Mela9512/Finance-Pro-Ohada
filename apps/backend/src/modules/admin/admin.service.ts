@@ -154,7 +154,7 @@ export class AdminService {
     );
 
     const inviteUrl = `${appUrl}/accept-invite?token=${rawToken}`;
-    await this.emailService.sendInvite(dto.email, company?.name || 'FinancePro OHADA', inviteUrl);
+    await this.emailService.sendInvite(dto.email, company?.name || 'MELO COMPTA', inviteUrl);
 
     await this.auditLogService.log({
       companyId,

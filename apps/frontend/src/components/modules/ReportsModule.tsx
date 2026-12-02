@@ -1230,7 +1230,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
               {/* Panel IA Diagnostic */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                 <div className="flex items-center justify-between mb-4">
-                  <div className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">Diagnostic FinancePro</div>
+                  <div className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">Diagnostic MELO COMPTA</div>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-bold">4 points d'attention</span>
                 </div>
                 <div className="space-y-2.5">
@@ -1350,7 +1350,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
                       </div>
                     </div>
                     <div className="p-3 bg-violet-50 rounded-xl border border-violet-100">
-                      <div className="text-[10px] font-bold text-violet-500 uppercase mb-1">Recommandation FinancePro</div>
+                      <div className="text-[10px] font-bold text-violet-500 uppercase mb-1">Recommandation MELO COMPTA</div>
                       <p className="text-xs text-violet-800 font-medium leading-relaxed">
                         {explainPosteData.risk === 'Faible'
                           ? 'Aucune action immédiate requise. Suivi trimestriel recommandé.'
@@ -1597,7 +1597,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
 
               {/* Pied de page du document */}
               <div className="px-8 py-4 border-t border-slate-100 bg-slate-50 text-[10px] text-slate-400 flex justify-between items-center">
-                <span>FinancePro OHADA — Édition automatique des états financiers révisés</span>
+                <span>MELO COMPTA — Édition automatique des états financiers révisés</span>
                 <span>Page 1 / 1</span>
               </div>
             </div>
@@ -1904,7 +1904,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
 
               {/* Pied de page du document */}
               <div className="px-8 py-4 border-t border-slate-100 bg-slate-50 text-[10px] text-slate-400 flex justify-between items-center">
-                <span>FinancePro OHADA — Édition automatique des états financiers révisés (TFT)</span>
+                <span>MELO COMPTA — Édition automatique des états financiers révisés (TFT)</span>
                 <span>Page 1 / 1</span>
               </div>
             </div>
@@ -2340,7 +2340,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-300" />
-              <h3 className="text-sm font-extrabold uppercase tracking-wider">Assistant IA FinancePro — Expert États Financiers</h3>
+              <h3 className="text-sm font-extrabold uppercase tracking-wider">Assistant IA MELO COMPTA — Expert États Financiers</h3>
             </div>
             <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">
               Modèle IA Spécialisé OHADA

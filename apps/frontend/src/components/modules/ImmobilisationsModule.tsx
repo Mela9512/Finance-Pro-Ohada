@@ -671,7 +671,7 @@ export const ImmobilisationsModule: React.FC = () => {
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-300" />
-              <h3 className="text-sm font-extrabold uppercase tracking-wider">Assistant IA FinancePro — Expert Immobilisations & Actifs</h3>
+              <h3 className="text-sm font-extrabold uppercase tracking-wider">Assistant IA MELO COMPTA — Expert Immobilisations & Actifs</h3>
             </div>
             <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
               IA Prédictive & Renouvellement Actifs

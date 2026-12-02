@@ -428,7 +428,7 @@ export const FinancialAnalysisModule: React.FC<{ onNavigate?: (module: any) => v
             <div className="bg-slate-900 rounded-3xl p-6 text-white space-y-4">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-violet-400" />
-                <h4 className="text-xs font-black tracking-widest uppercase text-violet-300">FinancePro Intelligence</h4>
+                <h4 className="text-xs font-black tracking-widest uppercase text-violet-300">MELO COMPTA Intelligence</h4>
               </div>
 
               <div className="p-3 bg-white/5 rounded-2xl border border-white/5">
@@ -953,7 +953,7 @@ export const FinancialAnalysisModule: React.FC<{ onNavigate?: (module: any) => v
           <div className="flex items-center justify-between border-b pb-3">
             <div>
               <h3 className="text-sm font-black text-slate-900 uppercase">Plan d'Action Financier Recommandé</h3>
-              <p className="text-[11px] font-semibold text-slate-400 mt-0.5">Recommandations stratégiques formulées par l'Intelligence FinancePro</p>
+              <p className="text-[11px] font-semibold text-slate-400 mt-0.5">Recommandations stratégiques formulées par l'Intelligence MELO COMPTA</p>
             </div>
             <button
               onClick={() => setAddTaskModalOpen(true)}
@@ -1013,7 +1013,7 @@ export const FinancialAnalysisModule: React.FC<{ onNavigate?: (module: any) => v
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-slate-900">📄 RAPPORT FINANCIER & DIAGNOSTIC IA (EXECUTIVE REPORT)</h3>
-                  <p className="text-xs text-slate-500 font-medium">{activeData.yearLabel} — Confidentiel Direction • FinancePro SYSCOHADA</p>
+                  <p className="text-xs text-slate-500 font-medium">{activeData.yearLabel} — Confidentiel Direction • MELO COMPTA SYSCOHADA</p>
                 </div>
               </div>
               <button onClick={() => setReportModalOpen(false)} className="text-xs font-bold text-slate-400 hover:text-slate-600">✕</button>
@@ -1223,7 +1223,7 @@ export const FinancialAnalysisModule: React.FC<{ onNavigate?: (module: any) => v
             {/* Footer & Exports */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
               <div className="text-[11px] text-slate-500 font-medium max-w-sm">
-                ⚠️ <i>Rapport généré par FinancePro — Aide à la décision à faire valider par un expert-comptable ou DAF habilité.</i>
+                ⚠️ <i>Rapport généré par MELO COMPTA — Aide à la décision à faire valider par un expert-comptable ou DAF habilité.</i>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button

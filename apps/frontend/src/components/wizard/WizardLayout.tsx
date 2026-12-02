@@ -33,10 +33,10 @@ export const WizardLayout: React.FC<WizardLayoutProps> = ({ children, currentSte
         <div className="flex items-center justify-between px-4 pt-4 pb-3 mb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#2563eb] flex items-center justify-center shadow-md shadow-blue-500/25">
-              <span className="text-white font-extrabold text-sm">FP</span>
+              <span className="text-white font-extrabold text-sm">MC</span>
             </div>
             <div>
-              <span className="text-sm font-extrabold text-slate-900">FinancePro OHADA</span>
+              <span className="text-sm font-extrabold text-slate-900">MELO COMPTA</span>
               <div className="text-[10px] text-slate-500 font-semibold">Assistant de création d'entreprise</div>
             </div>
           </div>

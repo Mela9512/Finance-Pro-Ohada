@@ -342,7 +342,7 @@ export const AuditModule: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Surveillez, analysez et sécurisez toutes les opérations sensibles effectuées dans FinancePro.
+              Surveillez, analysez et sécurisez toutes les opérations sensibles effectuées dans MELO COMPTA.
             </p>
           </div>
         </div>

@@ -388,7 +388,7 @@ export const TreasuryModule: React.FC<TreasuryModuleProps> = ({ initialTab = 1 }
     { id: 14, title: 'Paramétrage & Plafonds', icon: '⚙️' },
     { id: 15, title: 'Alertes & Risques', icon: '🚨' },
     { id: 16, title: 'Audit & Validations', icon: '🛡️' },
-    { id: 17, title: 'Assistant IA FinancePro', icon: '🤖' },
+    { id: 17, title: 'Assistant IA MELO COMPTA', icon: '🤖' },
   ];
 
   return (
@@ -1205,7 +1205,7 @@ export const TreasuryModule: React.FC<TreasuryModuleProps> = ({ initialTab = 1 }
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-300" />
-              <h3 className="text-sm font-extrabold uppercase tracking-wider">Assistant IA FinancePro — Expert Trésorerie</h3>
+              <h3 className="text-sm font-extrabold uppercase tracking-wider">Assistant IA MELO COMPTA — Expert Trésorerie</h3>
             </div>
             <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">
               Modèle IA Spécialisé OHADA
@@ -1669,7 +1669,7 @@ export const TreasuryModule: React.FC<TreasuryModuleProps> = ({ initialTab = 1 }
             <div className="flex justify-between items-center border-b pb-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-violet-600" />
-                <h3 className="text-sm font-extrabold text-slate-900 uppercase">Assistant IA FinancePro — Trésorerie</h3>
+                <h3 className="text-sm font-extrabold text-slate-900 uppercase">Assistant IA MELO COMPTA — Trésorerie</h3>
               </div>
               <button onClick={() => setShowAiAssistantModal(false)} className="text-xs text-slate-400 hover:text-slate-600 font-bold">✕</button>
             </div>

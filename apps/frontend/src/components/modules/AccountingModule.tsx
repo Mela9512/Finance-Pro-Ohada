@@ -204,7 +204,7 @@ const MOCK_TIERS_LIST: TiersItem[] = [
       { id: '2', name: 'Attestation_NIF_SuperU.pdf', type: 'NIF', date: '2026-01-16', size: '540 Ko' },
     ],
     timeline: [
-      { event: 'Création du compte', date: '2026-01-15', type: 'creation', description: 'Ouverture du compte client dans FinancePro' },
+      { event: 'Création du compte', date: '2026-01-15', type: 'creation', description: 'Ouverture du compte client dans MELO COMPTA' },
       { event: 'Première Facture Vente', date: '2026-01-20', type: 'invoice', description: 'Facturation initiale de marchandises pour 1 200 000 FCFA' },
       { event: 'Premier Règlement', date: '2026-02-05', type: 'payment', description: 'Règlement reçu par virement bancaire' },
     ],
@@ -1234,7 +1234,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
 
   // Logs Audit
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([
-    { id: '1', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: 'Dieudonné MELAMEM', action: 'Connexion Sécurisée', details: 'Session active sur FinancePro OHADA', hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' },
+    { id: '1', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: 'Dieudonné MELAMEM', action: 'Connexion Sécurisée', details: 'Session active sur MELO COMPTA', hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' },
     { id: '2', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: 'Dieudonné MELAMEM', action: 'Validation d\'Écriture', details: 'Écriture VT-2026-101 enregistrée au Journal des Ventes', hash: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4' },
     { id: '3', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: 'Dieudonné MELAMEM', action: 'Réouverture d\'Exercice', details: 'Exercice comptable 2026 déverrouillé', hash: 'a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e' },
   ]);
@@ -2248,7 +2248,7 @@ La principale cause identifiée est la hausse de **18 %** des charges externes, 
 
 *   **Confiance IA** : 98% 🟢
 *   **Pourquoi ?** : Analyse directe du Compte de Résultat et des balances générales.
-*   **Sources** : Référentiel SYSCOHADA (Titre VIII - Présentation des états financiers), Données FinancePro 2026.
+*   **Sources** : Référentiel SYSCOHADA (Titre VIII - Présentation des états financiers), Données MELO COMPTA 2026.
 *   **Action suggérée** : Prévisualiser le tableau SIG comparatif.`;
       } else if (q.includes('anomalie') || q.includes('audit') || q.includes('corriger')) {
         reply = `**Détection d'anomalies d'Audit IA** :
@@ -2396,7 +2396,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
           </style>
         </head>
         <body>
-          <h1>FinancePro SYSCOHADA – Rapport d'Audit & Clôture Comptable</h1>
+          <h1>MELO COMPTA SYSCOHADA – Rapport d'Audit & Clôture Comptable</h1>
           
           <div class="meta">
             <div>
@@ -2476,7 +2476,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
           </table>
 
           <div class="footer">
-            Document officiel cryptographiquement lié à la base de données FinancePro. Hash de certification : 9ab7f32d8e4c01b2a3f4e5d6c7b8a9f0e1d2c3b4a59ab7f32d8e4c01b2
+            Document officiel cryptographiquement lié à la base de données MELO COMPTA. Hash de certification : 9ab7f32d8e4c01b2a3f4e5d6c7b8a9f0e1d2c3b4a59ab7f32d8e4c01b2
           </div>
           
           <script>
@@ -2591,7 +2591,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
           <div class="header">
             <h1>Rapport Officiel de Clôture d'Exercice</h1>
             <p>Exercice Comptable 2026 – MELARO GROUP – Régime SYSCOHADA Révisé</p>
-            <div class="badge">📜 Rapport généré le ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')} par FinancePro OHADA</div>
+            <div class="badge">📜 Rapport généré le ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')} par MELO COMPTA</div>
           </div>
 
           <div class="body">
@@ -2675,7 +2675,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
             </div>
 
             <div class="footer">
-              <span>FinancePro SYSCOHADA – Rapport de Clôture Officiel – Exercice 2026 – ${new Date().toLocaleDateString('fr-FR')}</span>
+              <span>MELO COMPTA – Rapport de Clôture Officiel – Exercice 2026 – ${new Date().toLocaleDateString('fr-FR')}</span>
               <span style="font-family:monospace">Piste d'audit : ${closingHistoryList.length} entrée(s) enregistrée(s)</span>
             </div>
           </div>
@@ -2919,7 +2919,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
         </table>
 
         <div class="footer">
-          <div>FinancePro OHADA v3.0 — Plateforme certifiée de pilotage comptable et financier</div>
+          <div>MELO COMPTA v3.0 — Plateforme certifiée de pilotage comptable et financier</div>
           <div>Document imprimé automatiquement le ${dateStr}</div>
         </div>
 
@@ -3360,7 +3360,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   <div><strong>Exercice Comptable :</strong> 2026 (Du 01/01/2026 au 31/12/2026)</div>
                   <div><strong>N° Immatriculation RCCM :</strong> CM-DOU-2026-B-14529</div>
                   <div><strong>N° Identifiant Unique (NIU) :</strong> M082612345678A</div>
-                  <div><strong>Logiciel Certifié :</strong> FinancePro ERP v3.0 SaaS</div>
+                  <div><strong>Logiciel Certifié :</strong> MELO COMPTA ERP v3.0 SaaS</div>
                   <div><strong>Référentiel Comptable :</strong> AUDCIF / SYSCOHADA Révisé 2026</div>
                 </div>
               </div>
@@ -3393,7 +3393,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
               <div className="pt-6 border-t border-slate-200 flex justify-between items-end text-xs">
                 <div className="space-y-2 text-center">
                   <div className="w-24 h-24 rounded-full border-4 border-amber-400 bg-amber-50 flex items-center justify-center text-center p-2 font-black text-[9px] text-amber-900 uppercase tracking-tighter shadow-inner">
-                    OFFICIEL<br/>CERTIFIÉ CONFORME<br/>SYSCOHADA<br/>FINANCEPRO
+                    OFFICIEL<br/>CERTIFIÉ CONFORME<br/>SYSCOHADA<br/>MELO COMPTA
                   </div>
                   <div className="text-[9px] font-mono text-slate-400">Empreinte Valide ✓</div>
                 </div>
@@ -6347,7 +6347,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     <div className="flex-1 flex flex-col justify-center items-center text-center space-y-2">
                       <span className="text-4xl">📄</span>
                       <div className="font-extrabold text-sm">{selectedLettrageItem.documentFilename || 'Aucun document lié'}</div>
-                      <p className="text-[10px] text-slate-400 font-medium">Fichier archivé dans la GED FinancePro</p>
+                      <p className="text-[10px] text-slate-400 font-medium">Fichier archivé dans la GED MELO COMPTA</p>
                     </div>
                     <button
                       onClick={() => handleExportPDF(selectedLettrageItem.documentFilename || 'Facture_Tiers')}
@@ -7458,7 +7458,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 {copilotDiagnosticsLoading ? (
                   <div className="py-12 flex flex-col justify-center items-center space-y-3">
                     <div className="w-8 h-8 rounded-full border-4 border-violet-600 border-t-transparent animate-spin"></div>
-                    <span className="text-slate-500 font-semibold font-mono">Scan des journaux en cours par FinancePro IA...</span>
+                    <span className="text-slate-500 font-semibold font-mono">Scan des journaux en cours par MELO COMPTA IA...</span>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -8199,7 +8199,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   ))}
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-slate-400 border-t pt-4">
-                  <span>Émis par FinancePro SYSCOHADA le {new Date().toLocaleDateString('fr-FR')}</span>
+                  <span>Émis par MELO COMPTA le {new Date().toLocaleDateString('fr-FR')}</span>
                   <span className="font-mono">HASH: 9ab7f32d8e4c01b2a3f4e5d6c7b8</span>
                 </div>
                 <div className="flex gap-3 mt-4">
@@ -8478,7 +8478,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   {/* Detailed Health Score */}
                   <div className="p-5 rounded-3xl bg-slate-50 border border-slate-200 space-y-4">
                     <div className="flex justify-between items-center">
-                      <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">FinancePro Health Score</div>
+                      <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">MELO COMPTA Health Score</div>
                       <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase text-white ${
                         healthScore >= 90 ? 'bg-emerald-500' :
                         healthScore >= 75 ? 'bg-indigo-500' : 'bg-rose-500'
@@ -9104,7 +9104,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   <div className="lg:col-span-5 space-y-4">
                     <div className="p-5 rounded-3xl bg-slate-50 border border-slate-200 space-y-4">
                       <div className="flex justify-between items-center">
-                        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">FinancePro Financial Score</div>
+                        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">MELO COMPTA Financial Score</div>
                         <span className="bg-emerald-500 text-white px-2 py-0.5 rounded-full text-[9px] font-black uppercase">
                           SITUATION SAINE
                         </span>
@@ -9997,7 +9997,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                         );
                       } else if (title.includes('conformité')) {
                         setReportsAiAnalysisText(
-                          "**Rapport de conformité FinancePro :**\n" +
+                          "**Rapport de conformité MELO COMPTA :**\n" +
                           "- Le score de conformité globale est de **94/100**.\n" +
                           "- 42 contrôles automatiques sont parfaitement valides.\n" +
                           "- **Points bloquants :** Présence d'un écart de facturation inter-modules de 2 M FCFA et absence de lettrage sur 3 comptes tiers."
@@ -10157,7 +10157,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                         <div className="space-y-3">
                           <div className="p-4 border rounded-2xl space-y-3">
                             <div className="flex justify-between items-center border-b pb-2">
-                              <span>Score de Conformité Interne FinancePro</span>
+                              <span>Score de Conformité Interne MELO COMPTA</span>
                               <span className="text-lg font-black text-emerald-600">94/100</span>
                             </div>
                             
@@ -10804,7 +10804,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <span className="text-xs font-black text-slate-800">92%</span>
               </div>
               <div className="space-y-1">
-                <h4 className="text-xs font-extrabold text-slate-900 uppercase">État de Configuration de FinancePro</h4>
+                <h4 className="text-xs font-extrabold text-slate-900 uppercase">État de Configuration de MELO COMPTA</h4>
                 <p className="text-[10px] text-slate-400 font-bold">
                   Votre configuration comptable est presque complète. 1 élément requiert votre attention.
                 </p>
@@ -11480,7 +11480,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     <button
                       onClick={() => {
                         setShowSetupWizard(false);
-                        setSuccessMessage('Configuration guidée FinancePro complétée avec succès (100%) !');
+                        setSuccessMessage('Configuration guidée MELO COMPTA complétée avec succès (100%) !');
                       }}
                       className="px-4 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-xs"
                     >
@@ -12252,7 +12252,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
                   <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-violet-600 animate-spin" /> Copilote Comptable FinancePro IA
+                    <Sparkles className="w-4 h-4 text-violet-600 animate-spin" /> Copilote Comptable MELO COMPTA IA
                   </h3>
                 </div>
                 <span className="text-[9px] font-black text-violet-600 bg-violet-50 border border-violet-100 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
@@ -12401,7 +12401,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                       <span className="w-1.5 h-1.5 rounded-full bg-violet-600 animate-bounce"></span>
                       <span className="w-1.5 h-1.5 rounded-full bg-violet-600 animate-bounce delay-75"></span>
                       <span className="w-1.5 h-1.5 rounded-full bg-violet-600 animate-bounce delay-150"></span>
-                      Rapprochement des états financiers FinancePro...
+                      Rapprochement des états financiers MELO COMPTA...
                     </div>
                   </div>
                 )}

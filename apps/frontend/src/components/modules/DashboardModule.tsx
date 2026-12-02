@@ -643,7 +643,7 @@ const ScoreExplanationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
         </div>
 
         <p className="text-xs text-slate-600 leading-relaxed">
-          Le score de santé financière FinancePro est calculé selon une formule de pondération multicritère conforme aux normes d'analyse financière DAF :
+          Le score de santé financière MELO COMPTA est calculé selon une formule de pondération multicritère conforme aux normes d'analyse financière DAF :
         </p>
 
         <div className="space-y-2 text-xs font-mono">
@@ -886,7 +886,7 @@ const FinancialReportModal: React.FC<{ onClose: () => void; onNavigate?: (module
             </div>
             <div>
               <h3 className="text-base font-extrabold text-slate-900">📄 RAPPORT FINANCIER & DIAGNOSTIC IA (EXECUTIVE REPORT)</h3>
-              <p className="text-xs text-slate-500 font-medium">FinancePro OHADA — Situation arrêtée au 17/08/2026 • Exercice 2026</p>
+              <p className="text-xs text-slate-500 font-medium">MELO COMPTA — Situation arrêtée au 17/08/2026 • Exercice 2026</p>
             </div>
           </div>
           <button onClick={onClose} className="text-xs font-bold text-slate-400 hover:text-slate-600">✕</button>
@@ -1102,7 +1102,7 @@ const FinancialReportModal: React.FC<{ onClose: () => void; onNavigate?: (module
         {/* Footer & Exports */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <div className="text-[11px] text-slate-500 font-medium max-w-sm">
-            ⚠️ <i>Rapport généré par FinancePro — Aide à la décision à faire valider par un expert-comptable ou DAF habilité.</i>
+            ⚠️ <i>Rapport généré par MELO COMPTA — Aide à la décision à faire valider par un expert-comptable ou DAF habilité.</i>
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => handleExport('PDF Direction')} className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1">

@@ -39,7 +39,7 @@ function drawHeader(doc: PDFKit.PDFDocument, company: CompanyEntity, title: stri
 @Injectable()
 export class PdfService {
   async generateInvoicePdf(invoice: InvoiceEntity, company: CompanyEntity): Promise<Buffer> {
-    const doc = new PDFDocument({ margin: 50, size: 'A4', info: { Title: invoice.invoiceNumber, Author: company.name || 'FinancePro' } }) as unknown as PDFKit.PDFDocument;
+    const doc = new PDFDocument({ margin: 50, size: 'A4', info: { Title: invoice.invoiceNumber, Author: company.name || 'MELO COMPTA' } }) as unknown as PDFKit.PDFDocument;
     const currency = company.currency || 'FCFA';
     const PAGE_W = doc.page.width;
     const MARGIN = 50;
@@ -224,7 +224,7 @@ export class PdfService {
     });
 
     doc.fillColor(colorGray).font('Helvetica').fontSize(6.5)
-       .text('Document généré automatiquement par FinancePro · Conforme SYSCOHADA Révisé', MARGIN, doc.page.height - 20, { align: 'center', width: INNER_W });
+       .text('Document généré automatiquement par MELO COMPTA · Conforme SYSCOHADA Révisé', MARGIN, doc.page.height - 20, { align: 'center', width: INNER_W });
 
     return toBuffer(doc);
   }
@@ -447,7 +447,7 @@ export class PdfService {
     doc.text(aiSummary.replace(/\*\*/g, ''), { align: 'justify', width: 495 });
     
     doc.fontSize(8).fillColor('#888888').text(
-      'Document confidentiel à usage interne généré automatiquement par FinancePro IA.',
+      'Document confidentiel à usage interne généré automatiquement par MELO COMPTA IA.',
       50,
       doc.page.height - 60,
       { align: 'center', width: 495 },

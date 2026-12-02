@@ -31,7 +31,7 @@ export class EmailService {
   sendPasswordReset(to: string, resetUrl: string): Promise<void> {
     return this.send(
       to,
-      'Réinitialisation de votre mot de passe FinancePro OHADA',
+      'Réinitialisation de votre mot de passe MELO COMPTA',
       `<p>Vous avez demandé la réinitialisation de votre mot de passe.</p>
        <p><a href="${resetUrl}">Cliquez ici pour définir un nouveau mot de passe</a> (valable 1 heure).</p>
        <p>Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>`,
@@ -41,8 +41,8 @@ export class EmailService {
   sendInvite(to: string, companyName: string, inviteUrl: string): Promise<void> {
     return this.send(
       to,
-      `Invitation à rejoindre ${companyName} sur FinancePro OHADA`,
-      `<p>Vous avez été invité(e) à rejoindre <strong>${companyName}</strong> sur FinancePro OHADA.</p>
+      `Invitation à rejoindre ${companyName} sur MELO COMPTA`,
+      `<p>Vous avez été invité(e) à rejoindre <strong>${companyName}</strong> sur MELO COMPTA.</p>
        <p><a href="${inviteUrl}">Cliquez ici pour créer votre compte</a> (invitation valable 7 jours).</p>`,
     );
   }

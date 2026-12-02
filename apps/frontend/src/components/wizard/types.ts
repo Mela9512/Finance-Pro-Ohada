@@ -1,5 +1,5 @@
 // =============================================================================
-// Types partagés du Wizard de création d'entreprise — FinancePro OHADA
+// Types partagés du Wizard de création d'entreprise — MELO COMPTA
 // =============================================================================
 
 export interface Step1Data {
@@ -273,7 +273,7 @@ export const AI_TIPS: Record<number, { titre: string; conseil: string }> = {
   },
   6: {
     titre: 'Conseil — Banque & Trésorerie',
-    conseil: 'Ajoutez tous vos comptes bancaires dès maintenant. FinancePro OHADA importera automatiquement vos relevés bancaires pour le rapprochement.',
+    conseil: 'Ajoutez tous vos comptes bancaires dès maintenant. MELO COMPTA importera automatiquement vos relevés bancaires pour le rapprochement.',
   },
   7: {
     titre: 'Conseil — Organisation',

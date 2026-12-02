@@ -76,7 +76,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               <div className="relative rounded-2xl overflow-hidden shadow-[0_25px_50px_-12px_rgba(0,0,0,0.35)] border-2 border-white/30 group">
                 <img
                   src="/dashboard_preview.png"
-                  alt="Aperçu Tableau de Bord FinancePro OHADA"
+                  alt="Aperçu Tableau de Bord MELO COMPTA"
                   className="w-full object-cover rounded-2xl transform group-hover:scale-105 transition-transform duration-700 ease-out"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#1d4ed8]/40 via-transparent to-transparent opacity-60" />
@@ -89,7 +89,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 Gérez vos finances. <br />Pilotez plus intelligemment.
               </h2>
               <p className="text-xs text-blue-100/90 font-medium leading-relaxed mt-2 max-w-md">
-                FinancePro OHADA automatise la tenue de vos comptes, le suivi de trésorerie et la conformité SYSCOHADA sans aucun stress.
+                MELO COMPTA automatise la tenue de vos comptes, le suivi de trésorerie et la conformité SYSCOHADA sans aucun stress.
               </p>
 
               {/* Slider Dots */}
@@ -150,7 +150,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
             <Link to="/" className="hover:text-slate-700 transition-colors">
               Politique de confidentialité
             </Link>
-            <span>© FinancePro OHADA 2026</span>
+            <span>© MELO COMPTA 2026</span>
           </div>
         </div>
 

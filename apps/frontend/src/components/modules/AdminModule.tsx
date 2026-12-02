@@ -272,7 +272,7 @@ export const AdminModule: React.FC = () => {
       <div className="p-6 bg-white rounded-3xl border border-violet-100 shadow-sm flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-md">
-            {company.name ? company.name.substring(0, 2).toUpperCase() : 'FP'}
+            {company.name ? company.name.substring(0, 2).toUpperCase() : 'MC'}
           </div>
           <div>
             <div className="flex items-center gap-2">

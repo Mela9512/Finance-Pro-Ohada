@@ -1,5 +1,5 @@
 {
-  "name": "financepro-ohada",
+  "name": "melo-compta",
   "version": "1.0.0",
   "private": true,
   "description": "Logiciel SaaS professionnel de comptabilité et gestion conforme au SYSCOHADA révisé",
@@ -27,7 +27,7 @@
     "react",
     "typescript"
   ],
-  "author": "FinancePro Team",
+  "author": "MELO COMPTA Team",
   "license": "MIT",
   "devDependencies": {
     "@eslint/js": "^9.39.5",

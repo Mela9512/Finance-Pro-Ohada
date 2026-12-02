@@ -77,7 +77,7 @@ export const Step1Welcome: React.FC<StepProps> = ({ data, onChange, onNext }) =>
           <Building2 className="w-6 h-6 text-white" />
         </div>
         <div>
-          <h2 className="text-lg font-extrabold text-slate-900">Bienvenue dans FinancePro OHADA</h2>
+          <h2 className="text-lg font-extrabold text-slate-900">Bienvenue dans MELO COMPTA</h2>
           <p className="text-xs text-slate-500 mt-1">Commençons par configurer les informations essentielles de votre entreprise. Ces données seront utilisées sur tous vos documents officiels.</p>
         </div>
       </div>

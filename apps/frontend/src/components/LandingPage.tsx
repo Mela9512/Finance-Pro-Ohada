@@ -72,7 +72,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
               <Building2 className="w-5 h-5" />
             </div>
             <span className="text-2xl font-black tracking-tight text-slate-900 flex items-center">
-              FinancePro<span className="text-blue-600 font-black text-3xl leading-none">.</span>
+              MELO COMPTA<span className="text-blue-600 font-black text-3xl leading-none">.</span>
             </span>
             <span className="text-[11px] font-mono font-bold text-blue-700 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-100 hidden sm:inline">
               OHADA
@@ -156,7 +156,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
               {/* Badge */}
               <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white border border-blue-200/80 text-xs font-semibold text-slate-800 shadow-sm">
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold tracking-wider uppercase">NOUVEAU</span>
-                <span className="text-slate-700 font-medium">FinancePro OHADA 2.0 est disponible</span>
+                <span className="text-slate-700 font-medium">MELO COMPTA 2.0 est disponible</span>
                 <ChevronRight className="w-3.5 h-3.5 text-blue-600" />
               </div>
 
@@ -172,7 +172,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
 
               {/* Subtitle */}
               <p className="text-base sm:text-lg text-slate-600 leading-relaxed font-normal">
-                FinancePro centralise la comptabilité SYSCOHADA, la facturation, la fiscalité, la trésorerie, les budgets et l'analyse financière dans une plateforme SaaS conçue pour les entreprises et cabinets comptables de la zone OHADA.
+                MELO COMPTA centralise la comptabilité SYSCOHADA, la facturation, la fiscalité, la trésorerie, les budgets et l'analyse financière dans une plateforme SaaS conçue pour les entreprises et cabinets comptables de la zone OHADA.
               </p>
 
               {/* Action Buttons Row */}
@@ -260,10 +260,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
                     <div className="flex items-center gap-6">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-lg bg-blue-600 text-white font-black flex items-center justify-center text-xs">
-                          FP
+                          MC
                         </div>
                         <span className="font-extrabold text-slate-900 text-sm tracking-tight">
-                          FinancePro <span className="text-[10px] text-slate-400 font-mono">OHADA</span>
+                          MELO COMPTA <span className="text-[10px] text-slate-400 font-mono">OHADA</span>
                         </span>
                       </div>
 
@@ -637,7 +637,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
               </span>
             </h2>
             <p className="text-base text-slate-600 leading-relaxed font-normal">
-              Saisissez une facture ou une opération bancaire une seule fois. FinancePro se charge d'alimenter immédiatement toute la chaîne comptable, fiscale et décisionnelle.
+              Saisissez une facture ou une opération bancaire une seule fois. MELO COMPTA se charge d'alimenter immédiatement toute la chaîne comptable, fiscale et décisionnelle.
             </p>
           </div>
 
@@ -703,13 +703,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
         </div>
       </section>
 
-      {/* SECTION 5: FINANCEPRO INTELLIGENCE */}
+      {/* SECTION 5: MELO COMPTA INTELLIGENCE */}
       <section id="intelligence" className="py-24 bg-slate-900 text-white px-4 sm:px-8 lg:px-12">
         <div className="max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           
           <div className="lg:col-span-6 space-y-6 text-left">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-900/70 border border-blue-700/60 text-blue-300 text-xs font-bold tracking-wider uppercase">
-              <Sparkles className="w-3.5 h-3.5 text-blue-400" /> FINANCEPRO INTELLIGENCE
+              <Sparkles className="w-3.5 h-3.5 text-blue-400" /> MELO COMPTA INTELLIGENCE
             </div>
 
             <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">
@@ -718,12 +718,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
             </h2>
 
             <p className="text-slate-300 text-base leading-relaxed font-light">
-              FinancePro Intelligence analyse chaque écriture enregistrée, surveille l'évolution de votre Besoin en Fonds de Roulement (BFR) et génère des alertes concrètes pour sécuriser votre trésorerie.
+              MELO COMPTA Intelligence analyse chaque écriture enregistrée, surveille l'évolution de votre Besoin en Fonds de Roulement (BFR) et génère des alertes concrètes pour sécuriser votre trésorerie.
             </p>
 
             <div className="pt-4">
               <button onClick={onSignup} className="px-8 py-4 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-xl shadow-blue-600/30 uppercase tracking-wider">
-                Découvrir FinancePro Intelligence →
+                Découvrir MELO COMPTA Intelligence →
               </button>
             </div>
           </div>
@@ -836,16 +836,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
         </div>
       </section>
 
-      {/* SECTION 7: MATRICE "POURQUOI FINANCEPRO ?" */}
+      {/* SECTION 7: MATRICE "POURQUOI MELO COMPTA ?" */}
       <section id="pourquoi" className="py-24 bg-[#fafafa] px-4 sm:px-8 lg:px-12 border-b border-slate-200/80">
         <div className="max-w-[1400px] mx-auto space-y-16">
           
           <div className="text-center max-w-3xl mx-auto space-y-4">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-50 border border-blue-100 text-blue-600 text-xs font-bold uppercase tracking-wider">
-              <CheckCircle className="w-3.5 h-3.5" /> POURQUOI CHOISIR FINANCEPRO ?
+              <CheckCircle className="w-3.5 h-3.5" /> POURQUOI CHOISIR MELO COMPTA ?
             </div>
             <h2 className="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight">
-              Pourquoi choisir FinancePro ?
+              Pourquoi choisir MELO COMPTA ?
             </h2>
             <p className="text-base text-slate-600 leading-relaxed font-normal">
               Découvrez la différence entre les outils traditionnels dispersés et notre plateforme intégrée.
@@ -858,7 +858,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
               <thead>
                 <tr className="bg-slate-100 border-b border-slate-200 font-bold text-slate-900">
                   <th className="p-5 w-1/2">Problème traditionnel</th>
-                  <th className="p-5 w-1/2 text-blue-700 bg-blue-50/80">Solution FinancePro</th>
+                  <th className="p-5 w-1/2 text-blue-700 bg-blue-50/80">Solution MELO COMPTA</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/70 text-slate-700">
@@ -974,7 +974,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
               Conçu pour les professionnels de la finance de la zone OHADA
             </h2>
             <p className="text-base text-slate-600 leading-relaxed font-normal">
-              FinancePro s'adapte aux besoins spécifiques des différents acteurs de l'écosystème financier.
+              MELO COMPTA s'adapte aux besoins spécifiques des différents acteurs de l'écosystème financier.
             </p>
           </div>
 
@@ -1083,7 +1083,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
                   <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-400 font-bold" /> États financiers OHADA (Bilan & TFT)</li>
                   <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-400 font-bold" /> Budgets & Suivi des écarts</li>
                   <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-400 font-bold" /> Analyse financière & Ratios</li>
-                  <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-400 font-bold" /> FinancePro Intelligence</li>
+                  <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-400 font-bold" /> MELO COMPTA Intelligence</li>
                 </ul>
               </div>
               <button onClick={onSignup} className="w-full py-3.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow-lg shadow-blue-600/30 transition-colors uppercase tracking-wider">
@@ -1161,10 +1161,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
           
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-base">
-              FP
+              MC
             </div>
             <div className="flex flex-col text-left">
-              <span className="font-bold text-white text-base">FinancePro OHADA</span>
+              <span className="font-bold text-white text-base">MELO COMPTA</span>
               <span className="text-xs text-slate-400">Plateforme SaaS de Pilotage Financier & Comptable</span>
             </div>
           </div>
@@ -1178,7 +1178,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
           </div>
 
           <div className="text-center md:text-right text-xs text-slate-500">
-            © {new Date().getFullYear()} FinancePro OHADA. Tous droits réservés. <br />
+            © {new Date().getFullYear()} MELO COMPTA. Tous droits réservés. <br />
             Conforme SYSCOHADA Révisé (CEMAC & UEMOA).
           </div>
         </div>

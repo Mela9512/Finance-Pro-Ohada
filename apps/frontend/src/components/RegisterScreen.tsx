@@ -36,7 +36,7 @@ export const RegisterScreen: React.FC = () => {
   return (
     <AuthLayout
       title="Bienvenue"
-      subtitle="Créez votre espace entreprise FinancePro OHADA"
+      subtitle="Créez votre espace entreprise MELO COMPTA"
       showNavToggle={true}
     >
       <form onSubmit={handleSubmit} className="space-y-4">

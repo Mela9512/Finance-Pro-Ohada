@@ -19,7 +19,7 @@ const TEST_PASSWORD = 'MotDePasseE2E123';
 // Supabase distante ; le timeout par défaut de Jest (5000ms) est trop court.
 jest.setTimeout(30000);
 
-describe('FinancePro OHADA (e2e)', () => {
+describe('MELO COMPTA (e2e)', () => {
   let app: INestApplication;
   let adminCookie: string[];
   let csrfToken: string;
