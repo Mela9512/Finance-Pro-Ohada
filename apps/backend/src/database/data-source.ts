@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import * as dotenv from 'dotenv';
 import { UserEntity } from '../entities/user.entity';
+import { UserCompanyEntity } from '../entities/user-company.entity';
 import { CompanyEntity } from '../entities/company.entity';
 import { AccountEntity } from '../entities/account.entity';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
@@ -52,6 +53,7 @@ export const dataSourceOptions: DataSourceOptions = {
   },
   entities: [
     UserEntity,
+    UserCompanyEntity,
     CompanyEntity,
     AccountEntity,
     JournalEntryEntity,

@@ -72,8 +72,8 @@ async function downloadFile(path: string, filename: string): Promise<void> {
 }
 
 export const api = {
-  async login(email: string, password: string): Promise<{ user: User; company: Company }> {
-    const result = await request<{ user: User; company: Company }>('/auth/login', {
+  async login(email: string, password: string): Promise<{ user: User; company: Company; companies?: Company[] }> {
+    const result = await request<{ user: User; company: Company; companies?: Company[] }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
@@ -82,8 +82,8 @@ export const api = {
     return result;
   },
 
-  async register(dto: { name: string; email: string; password: string; companyName: string }): Promise<{ user: User; company: Company }> {
-    const result = await request<{ user: User; company: Company }>('/auth/register', {
+  async register(dto: { name: string; email: string; password: string; companyName: string }): Promise<{ user: User; company: Company; companies?: Company[] }> {
+    const result = await request<{ user: User; company: Company; companies?: Company[] }>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(dto),
     });
@@ -97,14 +97,43 @@ export const api = {
     resetCsrfToken();
   },
 
-  getMe: () => request<{ user: User; company: Company }>('/auth/me'),
+  getMe: () => request<{ user: User; company: Company; companies?: Company[] }>('/auth/me'),
+
+  async createCompany(dto: { name: string; legalForm?: string; country?: string; currency?: string }): Promise<{ user: User; company: Company; companies: Company[] }> {
+    const result = await request<{ user: User; company: Company; companies: Company[] }>('/auth/companies', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+    resetCsrfToken();
+    await ensureCsrfToken();
+    return result;
+  },
+
+  async switchCompany(companyId: string): Promise<{ user: User; company: Company; companies: Company[] }> {
+    const result = await request<{ user: User; company: Company; companies: Company[] }>('/auth/switch-company', {
+      method: 'POST',
+      body: JSON.stringify({ companyId }),
+    });
+    resetCsrfToken();
+    await ensureCsrfToken();
+    return result;
+  },
+
+  async removeCompany(companyId: string): Promise<{ user: User; company: Company; companies: Company[] }> {
+    const result = await request<{ user: User; company: Company; companies: Company[] }>(`/auth/companies/${encodeURIComponent(companyId)}`, {
+      method: 'DELETE',
+    });
+    resetCsrfToken();
+    await ensureCsrfToken();
+    return result;
+  },
 
   forgotPassword: (email: string) => request<{ message: string }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
   resetPassword: (token: string, newPassword: string) =>
     request<{ message: string }>('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, newPassword }) }),
   getInvite: (token: string) => request<{ email: string; role: string; companyName: string }>(`/auth/invite/${token}`),
-  async acceptInvite(dto: { token: string; name: string; password: string }): Promise<{ user: User; company: Company }> {
-    const result = await request<{ user: User; company: Company }>('/auth/accept-invite', {
+  async acceptInvite(dto: { token: string; name: string; password: string }): Promise<{ user: User; company: Company; companies?: Company[] }> {
+    const result = await request<{ user: User; company: Company; companies?: Company[] }>('/auth/accept-invite', {
       method: 'POST',
       body: JSON.stringify(dto),
     });

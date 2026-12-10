@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { FinancialReportBilan, CompteDeResultat, FinancialVariationExplanation } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 const currentYear = new Date().getFullYear();
 
@@ -24,6 +25,7 @@ interface ReportsModuleProps {
 }
 
 export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) => {
+  const { company } = useAuth();
   // ── States principaux ────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<number>(initialTab);
 
@@ -203,19 +205,19 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-400 block text-[10px]">RAISON SOCIALE</span>
-                  <span className="font-bold text-slate-900">MELARO GROUP SARL</span>
+                  <span className="font-bold text-slate-900">{company?.name || 'Entreprise'}</span>
                 </div>
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-400 block text-[10px]">NUMÉRO RCCM</span>
-                  <span className="font-bold text-slate-900">CM-DOU-2026-B-14529</span>
+                  <span className="font-bold text-slate-900">{company?.rccm || '—'}</span>
                 </div>
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-400 block text-[10px]">NUMÉRO NIF (IDENTIFIANT FISCAL)</span>
-                  <span className="font-bold text-slate-900">M082612345678A</span>
+                  <span className="font-bold text-slate-900">{company?.nif || '—'}</span>
                 </div>
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-400 block text-[10px]">CAPITAL SOCIAL LIBÉRÉ</span>
-                  <span className="font-bold text-emerald-600 font-mono">10 000 000 FCFA</span>
+                  <span className="font-bold text-emerald-600 font-mono">{company?.capital ? `${company.capital.toLocaleString('fr-FR')} ${company.currency || 'FCFA'}` : '—'}</span>
                 </div>
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-400 block text-[10px]">RÉGIME FISCAL APPLICABLE</span>
@@ -958,7 +960,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
                         <div className="text-xs text-slate-500 font-semibold mt-1 uppercase tracking-widest">
                           Système Normal SYSCOHADA R\u00e9vis\u00e9 — Exercice {currentYear}
                         </div>
-                        <div className="text-xs text-slate-400 mt-0.5">MELARO GROUP · RCCM : CM-DOU-2026-B-14529 · NIF : M082612345678A</div>
+                        <div className="text-xs text-slate-400 mt-0.5">{company?.name || 'Entreprise'} · RCCM : {company?.rccm || '—'} · NIF : {company?.nif || '—'}</div>
                       </div>
                       <div className="w-16 h-16 rounded-full bg-amber-400 flex items-center justify-center text-white font-black text-sm shadow-lg">
                         Logo
@@ -1500,7 +1502,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
                     Système Normal SYSCOHADA Révisé — Exercice {currentYear}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    MELARO GROUP · RCCM : CM-DOU-2026-B-14529 · NIU : M082612345678A
+                    {company?.name || 'Entreprise'} · RCCM : {company?.rccm || '—'} · NIU : {company?.nif || '—'}
                   </div>
                 </div>
                 <div className="w-16 h-16 rounded-full bg-amber-400 flex items-center justify-center text-white font-black text-sm shadow-lg">
@@ -1766,7 +1768,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ initialTab = 2 }) 
                     Système Normal SYSCOHADA Révisé — Exercice {currentYear}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    MELARO GROUP · RCCM : CM-DOU-2026-B-14529 · NIU : M082612345678A · Durée (en mois) : 12
+                    {company?.name || 'Entreprise'} · RCCM : {company?.rccm || '—'} · NIU : {company?.nif || '—'} · Durée (en mois) : 12
                   </div>
                 </div>
                 <div className="w-16 h-16 rounded-full bg-amber-400 flex items-center justify-center text-white font-black text-sm shadow-lg">

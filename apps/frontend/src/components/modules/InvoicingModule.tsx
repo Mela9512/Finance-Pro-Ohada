@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Invoice, Customer, Supplier } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 interface InvoiceLine {
   id: string;
@@ -91,6 +92,7 @@ function addDays(d: string, n: number): string {
 }
 
 export const InvoicingModule: React.FC = () => {
+  const { company } = useAuth();
   const [invoices, setInvoices]     = useState<Invoice[]>([]);
   const [customers, setCustomers]   = useState<Customer[]>([]);
   const [suppliers, setSuppliers]   = useState<Supplier[]>([]);
@@ -663,10 +665,10 @@ export const InvoicingModule: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-8">
                   <div className="space-y-0.5 text-xs text-slate-500">
-                    <div className="font-bold text-slate-900 text-sm mb-1">MELARO GROUP</div>
-                    <div>22, Avenue De La Liberté, Douala</div>
-                    <div>NIU : M082612345678A · RCCM : CM-DOU-2026-B-14529</div>
-                    <div>Tél : +237 6 99 00 00 00</div>
+                    <div className="font-bold text-slate-900 text-sm mb-1">{company?.name || 'Entreprise'}</div>
+                    <div>{company?.address ? `${company.address}${company.city ? `, ${company.city}` : ''}` : (company?.city || '—')}</div>
+                    <div>NIU : {company?.nif || '—'} · RCCM : {company?.rccm || '—'}</div>
+                    <div>Tél : {company?.phone || '—'}</div>
                   </div>
                   <div className="space-y-0.5 text-xs text-slate-500">
                     <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Destinataire</div>

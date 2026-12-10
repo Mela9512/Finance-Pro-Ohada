@@ -612,11 +612,11 @@ export const PaieModule: React.FC = () => {
                 {/* Employeur */}
                 <div className="space-y-1 text-slate-700">
                   <strong className="text-cyan-700 uppercase font-black tracking-wider text-[11px] block mb-2 border-b border-cyan-200 pb-1">Employeur :</strong>
-                  <div className="font-extrabold text-slate-900 text-sm">MELARO GROUP S.A.</div>
-                  <div>Adresse : Zone Industrielle, Avenue de la Réévolution</div>
-                  <div>CP et Ville : Douala, Cameroun (Zone OHADA)</div>
-                  <div>Numéro NIF / APE : <span className="font-mono font-bold">M08191245678A</span></div>
-                  <div>Numéro SIRET / RCCM : <span className="font-mono font-bold">RC/DLA/2024/B/1892</span></div>
+                  <div className="font-extrabold text-slate-900 text-sm">{company?.name || 'Entreprise'}</div>
+                  <div>Adresse : {company?.address || '—'}</div>
+                  <div>CP et Ville : {company?.city || '—'}{company?.country ? `, ${company.country}` : ''}</div>
+                  <div>Numéro NIF / APE : <span className="font-mono font-bold">{company?.nif || '—'}</span></div>
+                  <div>Numéro SIRET / RCCM : <span className="font-mono font-bold">{company?.rccm || '—'}</span></div>
                   <div>Numéro CNSS / CNPS : <span className="font-mono font-bold">CNPS-489201-X</span></div>
                   <div>Convention collective : <span className="font-semibold">Commerce & Industrie</span></div>
                 </div>

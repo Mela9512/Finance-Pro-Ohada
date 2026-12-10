@@ -11,6 +11,7 @@ import { dataSourceOptions } from './database/data-source';
 import { AccountEntity } from './entities/account.entity';
 import { CompanyEntity } from './entities/company.entity';
 import { UserEntity } from './entities/user.entity';
+import { UserCompanyEntity } from './entities/user-company.entity';
 import { JournalEntryEntity } from './entities/journal-entry.entity';
 import { JournalLineEntity } from './entities/journal-line.entity';
 import { CustomerEntity } from './entities/customer.entity';
@@ -85,6 +86,7 @@ import { PaieService } from './modules/paie/paie.service';
       AccountEntity,
       CompanyEntity,
       UserEntity,
+      UserCompanyEntity,
       JournalEntryEntity,
       JournalLineEntity,
       CustomerEntity,

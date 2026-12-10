@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AccountSYSCOHADA, BudgetComparisonRow } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 const formatMoney = (val: number) => {
   const isNeg = val < 0;
@@ -60,6 +61,7 @@ interface BudgetWizardLine {
 }
 
 export const BudgetModule: React.FC = () => {
+  const { company } = useAuth();
   const [exercice, setExercice] = useState(new Date().getFullYear());
   const [activeTab, setActiveTab] = useState<'overview' | 'budget-view' | 'monthly' | 'forecast' | 'scenarios' | 'departments' | 'grille-modele'>('grille-modele');
   const [viewMode, setViewMode] = useState<'gestionnaire' | 'comptable'>('gestionnaire');
@@ -363,7 +365,7 @@ export const BudgetModule: React.FC = () => {
       showToast(`📝 Rapport Word de Cadrage Budgétaire (${title}.docx) généré.`);
       const blob = new Blob([
         `DOCUMENT OFFICIEL : BUDGET D'EXPLOITATION ${exercice}\n` +
-        `Raison Sociale : MELARO GROUP S.A. (Zone OHADA)\n` +
+        `Raison Sociale : ${company?.name || 'Entreprise'} (Zone OHADA)\n` +
         `Version : ${budgetVersion.toUpperCase()}\n\n` +
         `Produits Prévisionnels : ${formatMoney(totalWizardProduits)}\n` +
         `Charges Prévisionnelles : ${formatMoney(totalWizardCharges)}\n` +
@@ -2160,7 +2162,7 @@ export const BudgetModule: React.FC = () => {
             <div className="p-5 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl space-y-4 shadow-lg">
               <div className="flex justify-between items-center border-b border-white/10 pb-3">
                 <div>
-                  <div className="text-sm font-black tracking-wide text-amber-400">MELARO GROUP S.A.</div>
+                  <div className="text-sm font-black tracking-wide text-amber-400">{company?.name || 'Entreprise'}</div>
                   <div className="text-[11px] text-slate-300">Siège Social Zone OHADA • Direction Financière</div>
                 </div>
                 <div className="text-right">

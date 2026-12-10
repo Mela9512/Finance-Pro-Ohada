@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Get, Req, Res, HttpCode, HttpStatus, Param, UseGuards } from '@nestjs/common';
+import { Controller, Post, Delete, Body, Get, Req, Res, HttpCode, HttpStatus, Param, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
@@ -7,6 +7,8 @@ import { RegisterDto } from './dto/register.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { AcceptInviteDto } from './dto/accept-invite.dto';
+import { CreateCompanyDto } from './dto/create-company.dto';
+import { SwitchCompanyDto } from './dto/switch-company.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { generateCsrfToken } from '../../common/middleware/csrf.middleware';
@@ -39,9 +41,9 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() body: LoginDto, @Res({ passthrough: true }) res: Response) {
-    const { accessToken, user, company } = await this.authService.login(body.email, body.password);
+    const { accessToken, user, company, companies } = await this.authService.login(body.email, body.password);
     setSessionCookie(res, accessToken);
-    return { user, company };
+    return { user, company, companies };
   }
 
   @Public()
@@ -49,9 +51,9 @@ export class AuthController {
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(@Body() body: RegisterDto, @Res({ passthrough: true }) res: Response) {
-    const { accessToken, user, company } = await this.authService.register(body);
+    const { accessToken, user, company, companies } = await this.authService.register(body);
     setSessionCookie(res, accessToken);
-    return { user, company };
+    return { user, company, companies };
   }
 
   @Public()
@@ -84,9 +86,51 @@ export class AuthController {
   @Post('accept-invite')
   @HttpCode(HttpStatus.OK)
   async acceptInvite(@Body() body: AcceptInviteDto, @Res({ passthrough: true }) res: Response) {
-    const { accessToken, user, company } = await this.authService.acceptInvite(body);
+    const { accessToken, user, company, companies } = await this.authService.acceptInvite(body);
     setSessionCookie(res, accessToken);
-    return { user, company };
+    return { user, company, companies };
+  }
+
+  @Post('companies')
+  @HttpCode(HttpStatus.CREATED)
+  async createCompany(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Body() body: CreateCompanyDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, user, company, companies } = await this.authService.createCompany(currentUser.userId, body);
+    setSessionCookie(res, accessToken);
+    return { user, company, companies };
+  }
+
+  @Post('switch-company')
+  @HttpCode(HttpStatus.OK)
+  async switchCompany(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Body() body: SwitchCompanyDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, user, company, companies } = await this.authService.switchCompany(
+      currentUser.userId,
+      body.companyId,
+    );
+    setSessionCookie(res, accessToken);
+    return { user, company, companies };
+  }
+
+  @Delete('companies/:companyId')
+  @HttpCode(HttpStatus.OK)
+  async removeCompany(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Param('companyId') companyId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { accessToken, user, company, companies } = await this.authService.removeCompany(
+      currentUser.userId,
+      companyId,
+    );
+    setSessionCookie(res, accessToken);
+    return { user, company, companies };
   }
 
   @Public()
@@ -108,12 +152,12 @@ export class AuthController {
   @Get('me')
   async getProfile(@CurrentUser() currentUser?: AuthenticatedUser) {
     if (!currentUser || !currentUser.userId) {
-      return { user: null, company: null };
+      return { user: null, company: null, companies: [] };
     }
     try {
       return await this.authService.getProfile(currentUser.userId);
     } catch {
-      return { user: null, company: null };
+      return { user: null, company: null, companies: [] };
     }
   }
 }

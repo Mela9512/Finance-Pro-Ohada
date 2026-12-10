@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AccountSYSCOHADA, JournalEntry, JournalLine, AccountSuggestion, JournalType, DocumentCategory } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import JSZip from 'jszip';
 
 const fmtMoney = (v: number) => {
@@ -768,6 +769,7 @@ interface AccountingModuleProps {
 }
 
 export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab = 'dashboard' }) => {
+  const { company: authCompany } = useAuth();
   const [tab, setTab] = useState<AccountingTab>(initialTab);
 
   useEffect(() => {
@@ -976,20 +978,20 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   // States Settings Redesign
   const [activeSettingSubTab, setActiveSettingSubTab] = useState<'ENTREPRISE' | 'EXERCICE' | 'REFERENTIEL' | 'JOURNAUX' | 'TVA' | 'TIERS' | 'BANQUES' | 'DOCUMENTS' | 'NUMEROTATION' | 'WORKFLOW' | 'RESTORE'>('ENTREPRISE');
   const [companyIdentity, setCompanyIdentity] = useState({
-    name: 'MELARO GROUP',
-    commercialName: 'Melaro Solutions',
-    legalType: 'SARL',
-    rccm: 'RC/DAB/2022/B/351',
-    niu: 'M012214587L',
-    taxOffice: 'Centre des Impôts des Moyennes Entreprises',
-    taxRegime: 'Régime Réel Simplifié',
-    activity: 'Prestations de Services Informatiques & Négoce',
-    address: '12 Boulevard de la République',
-    city: 'Dakar',
-    country: 'Sénégal',
-    phone: '+221 33 824 55 66',
-    email: 'contact@melaro.com',
-    website: 'www.melaro.com',
+    name: authCompany?.name || 'Entreprise',
+    commercialName: authCompany?.legalName || authCompany?.name || 'Entreprise',
+    legalType: authCompany?.legalForm || 'SARL',
+    rccm: authCompany?.rccm || '',
+    niu: authCompany?.nif || '',
+    taxOffice: authCompany?.taxCenter || '',
+    taxRegime: authCompany?.taxRegime || 'Régime Réel Normal',
+    activity: authCompany?.sector || '',
+    address: authCompany?.address || '',
+    city: authCompany?.city || '',
+    country: authCompany?.country || '',
+    phone: authCompany?.phone || '',
+    email: authCompany?.email || '',
+    website: authCompany?.website || '',
     boss: 'Dieudonné MELAMEM',
     cfo: 'Mariama Ndiaye',
     chiefAccountant: 'Jean-Pierre Kamga'
@@ -2242,7 +2244,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
       const q = userMsg.toLowerCase();
       
       if (q.includes('résultat') || q.includes('resultat') || q.includes('perte') || q.includes('négatif')) {
-        reply = `**Analyse Financière IA (MELARO GROUP 2026)** :
+        reply = `**Analyse Financière IA (${companyIdentity.name} 2026)** :
 Votre Résultat Net de l'exercice 2026 s'établit à **-4 250 000 FCFA**. 
 La principale cause identifiée est la hausse de **18 %** des charges externes, concentrée sur les postes de transports (comptes 61) et de services extérieurs divers (comptes 62), couplée à une stagnation du Chiffre d'Affaires (+1.5%).
 
@@ -2590,7 +2592,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
         <body>
           <div class="header">
             <h1>Rapport Officiel de Clôture d'Exercice</h1>
-            <p>Exercice Comptable 2026 – MELARO GROUP – Régime SYSCOHADA Révisé</p>
+            <p>Exercice Comptable 2026 – ${companyIdentity.name} – Régime SYSCOHADA Révisé</p>
             <div class="badge">📜 Rapport généré le ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')} par MELO COMPTA</div>
           </div>
 
@@ -3137,9 +3139,9 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
               {/* En-tête de Société */}
               <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
                 <div>
-                  <h1 className="text-lg font-black text-slate-900 uppercase">MELARO GROUP SARL</h1>
+                  <h1 className="text-lg font-black text-slate-900 uppercase">{companyIdentity.name}</h1>
                   <p className="text-xs font-bold text-slate-600">Comptabilité Générale SYSCOHADA Révisé</p>
-                  <p className="text-[10px] text-slate-400">RCCM: CM-DOU-2026-B-14529 | NIU: M082612345678A</p>
+                  <p className="text-[10px] text-slate-400">RCCM: {companyIdentity.rccm || '—'} | NIU: {companyIdentity.niu || '—'}</p>
                 </div>
                 <div className="text-right">
                   <div className="text-sm font-black text-violet-900 uppercase">GRAND LIVRE GÉNÉRAL</div>
@@ -3356,10 +3358,10 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
               {/* Identification de la Société */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
                 <div className="grid grid-cols-2 gap-2 font-medium">
-                  <div><strong>Raison Sociale :</strong> MELARO GROUP SARL</div>
+                  <div><strong>Raison Sociale :</strong> {companyIdentity.name}</div>
                   <div><strong>Exercice Comptable :</strong> 2026 (Du 01/01/2026 au 31/12/2026)</div>
-                  <div><strong>N° Immatriculation RCCM :</strong> CM-DOU-2026-B-14529</div>
-                  <div><strong>N° Identifiant Unique (NIU) :</strong> M082612345678A</div>
+                  <div><strong>N° Immatriculation RCCM :</strong> {companyIdentity.rccm || '—'}</div>
+                  <div><strong>N° Identifiant Unique (NIU) :</strong> {companyIdentity.niu || '—'}</div>
                   <div><strong>Logiciel Certifié :</strong> MELO COMPTA ERP v3.0 SaaS</div>
                   <div><strong>Référentiel Comptable :</strong> AUDCIF / SYSCOHADA Révisé 2026</div>
                 </div>
@@ -3370,7 +3372,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <div className="space-y-1">
                   <strong className="text-slate-900 font-extrabold block">ARTICLE PREMIER : TENUE RÉGULIÈRE DES LIVRES OBLIGATOIRES</strong>
                   <p className="text-slate-700">
-                    Il est certifié par le présent document que la comptabilité de la société <strong>MELARO GROUP SARL</strong> est tenue conformément aux règles prescrites par l'Acte Uniforme OHADA relatif au Droit Comptable et à l'Information Financière. Tous les livres obligatoires (Journal Général, Grand Livre, Balance Générale à 6 colonnes et Livre d'Inventaire) sont régulièrement servis et à jour.
+                    Il est certifié par le présent document que la comptabilité de la société <strong>{companyIdentity.name}</strong> est tenue conformément aux règles prescrites par l'Acte Uniforme OHADA relatif au Droit Comptable et à l'Information Financière. Tous les livres obligatoires (Journal Général, Grand Livre, Balance Générale à 6 colonnes et Livre d'Inventaire) sont régulièrement servis et à jour.
                   </p>
                 </div>
 
@@ -7851,7 +7853,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                         // 1. Synthèse
                         let summary = `====================================================\n`;
                         summary += `ARCHIVE LÉGALE SYSCOHADA DE CLÔTURE DE L'EXERCICE 2026\n`;
-                        summary += `ENTREPRISE : MELARO GROUP\n`;
+                        summary += `ENTREPRISE : ${companyIdentity.name}\n`;
                         summary += `DATE DE GÉNÉRATION : ${new Date().toLocaleString('fr-FR')}\n`;
                         summary += `SIGNATURE NUMÉRIQUE : SIGNÉ PAR LE DAF (Dieudonné MELAMEM) ET LE CAC\n`;
                         summary += `====================================================\n\n`;
@@ -7904,7 +7906,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                         // 5. XML Submission
                         let dsfText = `<?xml version="1.0" encoding="UTF-8"?>\n`;
                         dsfText += `<DSFSubmission xmlns="http://www.ohada.org/dsf/2026">\n`;
-                        dsfText += `  <Company NIF="M082612345678A" LegalName="MELARO GROUP"/>\n`;
+                        dsfText += `  <Company NIF="${companyIdentity.niu || ''}" LegalName="${companyIdentity.name}"/>\n`;
                         dsfText += `  <FiscalYear>2026</FiscalYear>\n`;
                         dsfText += `  <TotalActif>${bilan?.actif?.totalActif || 0}</TotalActif>\n`;
                         dsfText += `  <TotalPassif>${bilan?.passif?.totalPassif || 0}</TotalPassif>\n`;
@@ -8165,7 +8167,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <div className="text-center border-b pb-6 mb-6">
                   <div className="text-5xl mb-3">📜</div>
                   <h2 className="text-lg font-black text-slate-900">Certificat de Conformité de Clôture OHADA</h2>
-                  <p className="text-xs text-slate-500 mt-1">Exercice Comptable 2026 – MELARO GROUP</p>
+                  <p className="text-xs text-slate-500 mt-1">Exercice Comptable 2026 – {companyIdentity.name}</p>
                 </div>
                 <div className="grid grid-cols-3 gap-4 mb-6">
                   <div className="text-center p-4 bg-emerald-50 border border-emerald-200 rounded-2xl">
@@ -10029,10 +10031,10 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     {/* Header Document */}
                     <div className="flex justify-between border-b pb-4">
                       <div>
-                        <div className="text-violet-700 font-black text-sm uppercase tracking-wider">MELARO GROUP</div>
+                        <div className="text-violet-700 font-black text-sm uppercase tracking-wider">{companyIdentity.name}</div>
                         <div className="text-[9px] text-slate-400 font-bold mt-0.5">
-                          RCCM: RC/DAB/2022/B/351 · NIU: M012214587L<br />
-                          Dakar, Sénégal
+                          RCCM: {companyIdentity.rccm || '—'} · NIU: {companyIdentity.niu || '—'}<br />
+                          {companyIdentity.city || '—'}{companyIdentity.country ? `, ${companyIdentity.country}` : ''}
                         </div>
                       </div>
                       <div className="text-right">
@@ -10204,8 +10206,8 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     <div className="space-y-1 text-right">
                       <div className="text-[8px] text-slate-400 uppercase">Cachet de l'entreprise</div>
                       <div className="w-28 h-20 border border-violet-100 rounded-full bg-violet-50/20 text-violet-700/40 flex flex-col items-center justify-center text-[7px] font-black uppercase text-center p-1 leading-normal select-none">
-                        <span>MELARO GROUP</span>
-                        <span>SÉNÉGAL</span>
+                        <span>{companyIdentity.name}</span>
+                        <span>{companyIdentity.country || 'OHADA'}</span>
                         <span className="text-[6px] text-violet-400 font-bold mt-1">Sceau Interne Valide</span>
                       </div>
                     </div>
@@ -11422,8 +11424,8 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     <div className="space-y-2">
                       <p className="text-[11px] text-slate-400">Étape 1 : Validez l'identification de votre entité juridique.</p>
                       <div className="p-3 bg-slate-50 border rounded-xl space-y-1">
-                        <div>MELARO GROUP (SARL)</div>
-                        <div>RCCM: RC/DAB/2022/B/351 · Dakar, Sénégal</div>
+                        <div>{companyIdentity.name} ({companyIdentity.legalType})</div>
+                        <div>RCCM: {companyIdentity.rccm || '—'} · {companyIdentity.city || '—'}{companyIdentity.country ? `, ${companyIdentity.country}` : ''}</div>
                       </div>
                     </div>
                   )}

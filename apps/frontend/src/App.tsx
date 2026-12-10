@@ -91,7 +91,7 @@ const AppShell: React.FC = () => {
 
   if (isLoading) return <FullScreenLoader />;
   if (!user || !company) return <Navigate to="/login" replace />;
-  if (!company.isOnboarded) return <OnboardingWizard />;
+  if (!company.isOnboarded) return <OnboardingWizard key={company.id} />;
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#F8F7FF] text-slate-900">
@@ -105,7 +105,7 @@ const AppShell: React.FC = () => {
         userRole={user.role}
       />
 
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
+      <div key={company.id} className="flex-1 flex flex-col h-full overflow-hidden">
         <Navbar
           currentModule={getModuleTitle(activeModule)}
           user={user}

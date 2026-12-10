@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { AccountSYSCOHADA, StockArticle, StockArticleDetail, StockSynthese } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 const now = new Date();
 
@@ -50,6 +51,7 @@ const DEFAULT_STOCK_REPORT_ITEMS: StockReportRow[] = [
 ];
 
 export const StocksModule: React.FC = () => {
+  const { company } = useAuth();
   // ── States principaux ────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<number>(1);
   const [articles, setArticles] = useState<StockArticle[]>([]);
@@ -734,7 +736,7 @@ export const StocksModule: React.FC = () => {
                     État Des Stocks
                   </h1>
                   <span className="text-xs font-extrabold text-slate-400 block mt-1 uppercase tracking-wider">
-                    MELARO GROUP S.A. • Situation au {new Date().toLocaleDateString('fr-FR')}
+                    {company?.name || 'Entreprise'} • Situation au {new Date().toLocaleDateString('fr-FR')}
                   </span>
                 </div>
 

@@ -4,9 +4,10 @@ import {
   FileSpreadsheet, BarChart3, Settings, ShieldCheck, Target,
   Bot, ChevronRight, Landmark, FileClock, Building2, Package,
   Users2, FolderOpen, Bell, ChevronDown, Calendar, RefreshCw,
-  TrendingUp, ChevronLeft, Menu, Lock, Sparkles, Trash2, Plus, X, AlertTriangle
+  TrendingUp, ChevronLeft, Menu, Lock, Sparkles, Trash2, Plus, X, AlertTriangle, Loader2
 } from 'lucide-react';
-import { UserRole } from '@financepro/shared';
+import { Company, UserRole } from '@financepro/shared';
+import { useAuth } from '../context/AuthContext';
 
 export type ModuleId =
   | 'dashboard'
@@ -50,38 +51,70 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [comptaMenuExpanded, setComptaMenuExpanded] = useState(false);
 
+  const { company, companies, switchCompany, createCompany, removeCompany } = useAuth();
+
   // Selector states
-  const [currentCompany, setCurrentCompany] = useState('MELARO GROUP');
   const [currentYear, setCurrentYear] = useState('2026');
-  const [companies, setCompanies] = useState(['MELARO GROUP', 'RONAX INVEST SARL', 'BEDARA CONSULTING SARL']);
   const years = ['2026', '2025', '2024'];
+  const [isSwitchingCompany, setIsSwitchingCompany] = useState(false);
+  const [companyActionError, setCompanyActionError] = useState<string | null>(null);
 
   // Modal states
   const [showAddCompanyModal, setShowAddCompanyModal] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<Company | null>(null);
   const [newCompanyName, setNewCompanyName] = useState('');
   const [newCompanyType, setNewCompanyType] = useState('SARL');
   const [hoveredCompany, setHoveredCompany] = useState<string | null>(null);
 
-  const handleAddCompany = () => {
-    const name = newCompanyName.trim().toUpperCase();
-    if (!name || companies.includes(name)) return;
-    const fullName = `${name} ${newCompanyType}`;
-    setCompanies(prev => [...prev, fullName]);
-    setCurrentCompany(fullName);
-    setNewCompanyName('');
-    setShowAddCompanyModal(false);
+  const visibleCompanies: Company[] = companies.length > 0 ? companies : (company ? [company] : []);
+
+  const handleSelectCompany = async (target: Company) => {
     setCompanyDropdownOpen(false);
+    if (target.id === company?.id) return;
+    setIsSwitchingCompany(true);
+    try {
+      await switchCompany(target.id);
+    } catch (err) {
+      console.error('Erreur lors du changement d’entreprise:', err);
+    } finally {
+      setIsSwitchingCompany(false);
+    }
   };
 
-  const handleDeleteCompany = (company: string) => {
-    const updated = companies.filter(c => c !== company);
-    setCompanies(updated);
-    if (currentCompany === company) {
-      setCurrentCompany(updated[0] ?? '');
+  const handleAddCompany = async () => {
+    const name = newCompanyName.trim().toUpperCase();
+    if (!name || isSwitchingCompany) return;
+    const fullName = newCompanyType ? `${name} ${newCompanyType}` : name;
+    setCompanyActionError(null);
+    setIsSwitchingCompany(true);
+    try {
+      await createCompany({
+        name: fullName,
+        legalForm: newCompanyType || undefined,
+      });
+      setNewCompanyName('');
+      setShowAddCompanyModal(false);
+      setCompanyDropdownOpen(false);
+    } catch (err: any) {
+      setCompanyActionError(err?.message || "Impossible de créer l'entreprise.");
+    } finally {
+      setIsSwitchingCompany(false);
     }
-    setShowDeleteConfirm(null);
-    setCompanyDropdownOpen(false);
+  };
+
+  const handleDeleteCompany = async (target: Company) => {
+    if (isSwitchingCompany) return;
+    setCompanyActionError(null);
+    setIsSwitchingCompany(true);
+    try {
+      await removeCompany(target.id);
+      setShowDeleteConfirm(null);
+      setCompanyDropdownOpen(false);
+    } catch (err: any) {
+      setCompanyActionError(err?.message || "Impossible de retirer l'entreprise.");
+    } finally {
+      setIsSwitchingCompany(false);
+    }
   };
 
   const notifications = [
@@ -247,40 +280,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 setCompanyDropdownOpen(!companyDropdownOpen);
                 setYearDropdownOpen(false);
               }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left bg-white/5 hover:bg-white/10 text-white border border-white/5 transition-all text-xs font-semibold"
+              disabled={isSwitchingCompany}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left bg-white/5 hover:bg-white/10 text-white border border-white/5 transition-all text-xs font-semibold disabled:opacity-60"
             >
-              <span className="truncate">{currentCompany}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">{company?.name || 'Entreprise'}</span>
+              {isSwitchingCompany ? (
+                <Loader2 className="w-3.5 h-3.5 text-violet-400 animate-spin shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              )}
             </button>
 
             {companyDropdownOpen && (
               <div className="absolute top-full left-0 right-0 mt-1 bg-[#120C35] border border-white/10 rounded-xl shadow-2xl p-1 z-30 animate-in fade-in slide-in-from-top-1 duration-150">
-                {companies.map(c => (
+                {visibleCompanies.map(c => (
                   <div
-                    key={c}
+                    key={c.id}
                     className="relative group"
-                    onMouseEnter={() => setHoveredCompany(c)}
+                    onMouseEnter={() => setHoveredCompany(c.id)}
                     onMouseLeave={() => setHoveredCompany(null)}
                   >
                     <button
-                      onClick={() => {
-                        setCurrentCompany(c);
-                        setCompanyDropdownOpen(false);
-                      }}
+                      onClick={() => handleSelectCompany(c)}
                       className={`w-full text-left px-3 py-2 pr-8 rounded-lg text-xs hover:bg-white/10 transition-colors ${
-                        currentCompany === c ? 'text-violet-400 font-bold bg-white/5' : 'text-slate-300'
+                        company?.id === c.id ? 'text-violet-400 font-bold bg-white/5' : 'text-slate-300'
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                        {c}
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${company?.id === c.id ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+                        <span className="truncate">{c.name}</span>
                       </span>
                     </button>
                     {/* Delete button — always visible on hover, hidden if only 1 company remains */}
-                    {companies.length > 1 && hoveredCompany === c && (
+                    {visibleCompanies.length > 1 && hoveredCompany === c.id && (
                       <button
-                        onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(c); }}
-                        title="Supprimer cette entreprise"
+                        onClick={(e) => { e.stopPropagation(); setCompanyActionError(null); setShowDeleteConfirm(c); }}
+                        title="Retirer cette entreprise du portefeuille"
                         className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-red-400 hover:bg-red-500/20 hover:text-red-300 transition-all"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -289,7 +324,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 ))}
                 <button
-                  onClick={() => { setShowAddCompanyModal(true); setCompanyDropdownOpen(false); }}
+                  onClick={() => { setCompanyActionError(null); setShowAddCompanyModal(true); setCompanyDropdownOpen(false); }}
                   className="w-full flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-violet-400 hover:bg-white/10 font-bold transition-colors border-t border-white/5 mt-1"
                 >
                   <Plus className="w-3 h-3" />
@@ -601,23 +636,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 </div>
               )}
+
+              {companyActionError && (
+                <div className="bg-red-500/15 border border-red-500/30 rounded-xl px-4 py-2.5 text-xs text-red-300 font-medium">
+                  {companyActionError}
+                </div>
+              )}
             </div>
 
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/10">
               <button
-                onClick={() => { setShowAddCompanyModal(false); setNewCompanyName(''); }}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-all"
+                onClick={() => { setShowAddCompanyModal(false); setNewCompanyName(''); setCompanyActionError(null); }}
+                disabled={isSwitchingCompany}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-all disabled:opacity-50"
               >
                 Annuler
               </button>
               <button
                 onClick={handleAddCompany}
-                disabled={!newCompanyName.trim()}
+                disabled={!newCompanyName.trim() || isSwitchingCompany}
                 className="px-5 py-2 rounded-xl text-xs font-bold text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                 style={{ background: 'linear-gradient(135deg, #6B4EFF 0%, #8B72FF 100%)' }}
               >
-                <Plus className="w-3.5 h-3.5" />
+                {isSwitchingCompany ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 Ajouter
               </button>
             </div>
@@ -636,15 +678,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
               <div>
                 <div className="text-white font-bold text-sm">Supprimer l'entreprise</div>
-                <div className="text-red-300 text-xs">Cette action est irréversible</div>
+                <div className="text-red-300 text-xs">Cette action retire l'accès rapide</div>
               </div>
             </div>
 
             {/* Body */}
             <div className="px-6 py-5">
               <p className="text-slate-300 text-sm leading-relaxed">
-                Vous êtes sur le point de supprimer{' '}
-                <span className="font-bold text-white">« {showDeleteConfirm} »</span>{' '}
+                Vous êtes sur le point de retirer{' '}
+                <span className="font-bold text-white">« {showDeleteConfirm.name} »</span>{' '}
                 de votre portefeuille d'entreprises.
               </p>
               <div className="mt-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl">
@@ -653,22 +695,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   Seul l'accès rapide depuis la sidebar sera retiré.
                 </p>
               </div>
+              {companyActionError && (
+                <div className="mt-3 bg-red-500/15 border border-red-500/30 rounded-xl px-4 py-2.5 text-xs text-red-300 font-medium">
+                  {companyActionError}
+                </div>
+              )}
             </div>
 
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/10">
               <button
-                onClick={() => setShowDeleteConfirm(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-all"
+                onClick={() => { setShowDeleteConfirm(null); setCompanyActionError(null); }}
+                disabled={isSwitchingCompany}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10 transition-all disabled:opacity-50"
               >
                 Annuler
               </button>
               <button
                 onClick={() => handleDeleteCompany(showDeleteConfirm)}
-                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-red-500 hover:bg-red-600 transition-all flex items-center gap-1.5"
+                disabled={isSwitchingCompany}
+                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-red-500 hover:bg-red-600 transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                Supprimer
+                {isSwitchingCompany ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                Retirer
               </button>
             </div>
           </div>

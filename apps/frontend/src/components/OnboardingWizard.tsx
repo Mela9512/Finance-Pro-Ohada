@@ -19,11 +19,13 @@ const STORAGE_STEP_KEY = 'financepro_wizard_step';
 
 export const OnboardingWizard: React.FC = () => {
   const { company, refreshCompany } = useAuth();
+  const storageKey = company?.id ? `${STORAGE_KEY}_${company.id}` : STORAGE_KEY;
+  const storageStepKey = company?.id ? `${STORAGE_STEP_KEY}_${company.id}` : STORAGE_STEP_KEY;
 
   // Restore from localStorage if available
   const loadSaved = (): WizardData => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved) as WizardData;
         return { ...DEFAULT_WIZARD_DATA, ...parsed };
@@ -41,7 +43,7 @@ export const OnboardingWizard: React.FC = () => {
 
   const loadSavedStep = (): number => {
     try {
-      const saved = localStorage.getItem(STORAGE_STEP_KEY);
+      const saved = localStorage.getItem(storageStepKey);
       if (saved) return Math.max(1, Math.min(10, parseInt(saved, 10)));
     } catch { /* ignore */ }
     return 1;
@@ -57,12 +59,12 @@ export const OnboardingWizard: React.FC = () => {
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(wizardData));
-        localStorage.setItem(STORAGE_STEP_KEY, String(currentStep));
+        localStorage.setItem(storageKey, JSON.stringify(wizardData));
+        localStorage.setItem(storageStepKey, String(currentStep));
       } catch { /* ignore */ }
     }, 500);
     return () => clearTimeout(timer);
-  }, [wizardData, currentStep]);
+  }, [wizardData, currentStep, storageKey, storageStepKey]);
 
   // Clean legacy large logo from localStorage/state if any exists
   useEffect(() => {
@@ -178,8 +180,8 @@ export const OnboardingWizard: React.FC = () => {
       await api.completeOnboarding(payload);
 
       // Clear localStorage after successful submission
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(STORAGE_STEP_KEY);
+      localStorage.removeItem(storageKey);
+      localStorage.removeItem(storageStepKey);
 
       await refreshCompany();
     } catch (err) {

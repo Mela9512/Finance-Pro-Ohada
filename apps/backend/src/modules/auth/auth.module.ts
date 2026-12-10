@@ -7,6 +7,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { UserEntity } from '../../entities/user.entity';
+import { UserCompanyEntity } from '../../entities/user-company.entity';
 import { CompanyEntity } from '../../entities/company.entity';
 import { PasswordResetTokenEntity } from '../../entities/password-reset-token.entity';
 import { InviteTokenEntity } from '../../entities/invite-token.entity';
@@ -16,7 +17,7 @@ import { AuditLogService } from '../../common/services/audit-log.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserEntity, CompanyEntity, PasswordResetTokenEntity, InviteTokenEntity, AuditLogEntity]),
+    TypeOrmModule.forFeature([UserEntity, UserCompanyEntity, CompanyEntity, PasswordResetTokenEntity, InviteTokenEntity, AuditLogEntity]),
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
