@@ -60,9 +60,10 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
 };
 
 const AppShell: React.FC = () => {
-  const { user, company, isLoading, logout } = useAuth();
+  const { user, company, isLoading, logout, refreshCompany } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [activeSubTab, setActiveSubTab] = useState<any>(undefined);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
   const getModuleTitle = (id: ModuleId) => {
     switch (id) {
@@ -111,11 +112,22 @@ const AppShell: React.FC = () => {
           user={user}
           company={company}
           onLogout={logout}
+          onNavigate={(module, subTab) => {
+            setActiveModule(module);
+            setActiveSubTab(subTab);
+          }}
+          onRefresh={async () => {
+            await refreshCompany();
+            setRefreshNonce((n) => n + 1);
+          }}
         />
 
-        <main className={`flex-1 bg-[#F8F7FF] ${
+        <main
+          key={`${company.id}-${refreshNonce}`}
+          className={`flex-1 bg-[#F8F7FF] ${
             activeModule === 'documents' ? 'overflow-hidden flex flex-col' : 'overflow-y-auto p-6'
-          }`}>
+          }`}
+        >
           {activeModule === 'dashboard' && <DashboardModule onNavigate={(mod) => { setActiveModule(mod); setActiveSubTab(undefined); }} />}
           {activeModule === 'accounting' && <AccountingModule initialTab={activeSubTab} />}
           {activeModule === 'treasury' && <TreasuryModule initialTab={activeSubTab} />}
