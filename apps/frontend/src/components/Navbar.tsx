@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { UserRole } from '@financepro/shared';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { ModuleId } from './Sidebar';
 
 interface NavbarProps {
@@ -17,15 +18,30 @@ interface NavbarProps {
   onRefresh: () => Promise<void> | void;
 }
 
-type SearchCategory = 'ALL' | 'MODULES' | 'CLIENTS' | 'SUPPLIERS' | 'INVOICES' | 'ENTRIES' | 'ACCOUNTS';
+type SearchCategory =
+  | 'ALL'
+  | 'MODULES'
+  | 'CLIENTS'
+  | 'SUPPLIERS'
+  | 'INVOICES'
+  | 'ENTRIES'
+  | 'TREASURY'
+  | 'STOCKS_IMMO'
+  | 'COMMANDES'
+  | 'PAIE'
+  | 'DOCUMENTS'
+  | 'ACCOUNTS'
+  | 'ADMIN_AUDIT';
 
 interface SearchEntryItem {
   id: string;
   category: Exclude<SearchCategory, 'ALL'>;
   title: string;
   subtitle: string;
-  module: ModuleId;
+  keywords?: string;
+  module?: ModuleId;
   subTab?: any;
+  switchCompanyId?: string;
 }
 
 interface NotificationItem {
@@ -58,36 +74,71 @@ const FILTER_LABELS: { key: SearchCategory; label: string }[] = [
   { key: 'SUPPLIERS', label: 'Fournisseurs' },
   { key: 'INVOICES', label: 'Factures' },
   { key: 'ENTRIES', label: 'Écritures' },
-  { key: 'ACCOUNTS', label: 'Comptes' },
+  { key: 'TREASURY', label: 'Trésorerie' },
+  { key: 'COMMANDES', label: 'Commandes' },
+  { key: 'STOCKS_IMMO', label: 'Stocks & Immo' },
+  { key: 'PAIE', label: 'Paie' },
+  { key: 'DOCUMENTS', label: 'Documents' },
+  { key: 'ACCOUNTS', label: 'Plan comptable' },
+  { key: 'ADMIN_AUDIT', label: 'Entreprises & Audit' },
 ];
 
+const CATEGORY_BADGE: Record<Exclude<SearchCategory, 'ALL'>, string> = {
+  MODULES: 'Module',
+  CLIENTS: 'Client',
+  SUPPLIERS: 'Fournisseur',
+  INVOICES: 'Facture',
+  ENTRIES: 'Écriture',
+  TREASURY: 'Trésorerie',
+  STOCKS_IMMO: 'Stock / Immo',
+  COMMANDES: 'Commande / BL',
+  PAIE: 'Paie',
+  DOCUMENTS: 'GED',
+  ACCOUNTS: 'Compte',
+  ADMIN_AUDIT: 'Admin / Audit',
+};
+
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 const MODULE_SHORTCUTS: SearchEntryItem[] = [
-  { id: 'mod-dashboard', category: 'MODULES', title: 'Tableau de bord', subtitle: 'Pilotage & KPIs financiers', module: 'dashboard' },
-  { id: 'mod-analysis', category: 'MODULES', title: 'Analyse financière', subtitle: 'Ratios, SIG & diagnostic', module: 'financial-analysis' },
-  { id: 'mod-budget', category: 'MODULES', title: 'Budgets & Prévisions', subtitle: 'Suivi budgétaire et écarts', module: 'budget' },
-  { id: 'mod-saisie', category: 'MODULES', title: 'Saisie comptable', subtitle: 'Nouvelle écriture SYSCOHADA', module: 'accounting', subTab: 'saisie' },
-  { id: 'mod-journaux', category: 'MODULES', title: 'Journaux comptables', subtitle: 'Ventes, Achats, Banque, Caisse, OD', module: 'accounting', subTab: 'journaux' },
-  { id: 'mod-plan', category: 'MODULES', title: 'Plan comptable SYSCOHADA', subtitle: 'Comptes classes 1 à 8', module: 'accounting', subTab: 'plan' },
-  { id: 'mod-gl', category: 'MODULES', title: 'Grand livre', subtitle: 'Mouvements par compte', module: 'accounting', subTab: 'grand-livre' },
-  { id: 'mod-balance', category: 'MODULES', title: 'Balance générale', subtitle: 'Soldes débiteurs et créditeurs', module: 'accounting', subTab: 'balance' },
-  { id: 'mod-lettrage', category: 'MODULES', title: 'Lettrage des tiers', subtitle: 'Rapprochement factures / règlements', module: 'accounting', subTab: 'lettrage' },
-  { id: 'mod-rappro', category: 'MODULES', title: 'Rapprochement bancaire', subtitle: 'Pointage relevés bancaires', module: 'accounting', subTab: 'rapprochement-bancaire' },
-  { id: 'mod-cloture', category: 'MODULES', title: "Clôture d'exercice", subtitle: 'Arrêté et A-Nouveaux', module: 'accounting', subTab: 'cloture' },
-  { id: 'mod-treasury', category: 'MODULES', title: 'Trésorerie — Banques & Caisses', subtitle: 'Soldes et mouvements', module: 'treasury', subTab: 2 },
-  { id: 'mod-fiscalite', category: 'MODULES', title: 'Fiscalité & TVA', subtitle: 'Déclarations TVA, AIR & calendrier', module: 'fiscalite', subTab: 1 },
-  { id: 'mod-clients', category: 'MODULES', title: 'Clients & Créances', subtitle: 'Portefeuille clients', module: 'clients' },
-  { id: 'mod-suppliers', category: 'MODULES', title: 'Fournisseurs & Dettes', subtitle: 'Portefeuille fournisseurs', module: 'suppliers' },
-  { id: 'mod-commandes', category: 'MODULES', title: 'Commandes & Livraisons', subtitle: 'Workflow achats / ventes', module: 'commandes' },
-  { id: 'mod-invoicing', category: 'MODULES', title: 'Facturation', subtitle: 'Factures clients & retenues', module: 'invoicing' },
-  { id: 'mod-reports', category: 'MODULES', title: 'États financiers OHADA', subtitle: 'Bilan, Compte de Résultat & TFT', module: 'reports', subTab: 2 },
-  { id: 'mod-stocks', category: 'MODULES', title: 'Stocks & Inventaire', subtitle: 'Valorisation CUMP', module: 'stocks' },
-  { id: 'mod-immo', category: 'MODULES', title: 'Immobilisations', subtitle: 'Actifs & amortissements', module: 'immobilisations' },
-  { id: 'mod-paie', category: 'MODULES', title: 'Paie & Bulletins', subtitle: 'Salariés & cotisations', module: 'paie' },
-  { id: 'mod-ged', category: 'MODULES', title: 'GED & Justificatifs', subtitle: 'Documents archivés', module: 'documents' },
-  { id: 'mod-ai', category: 'MODULES', title: 'Assistant IA', subtitle: 'Analyses financières & OCR', module: 'ai' },
-  { id: 'mod-bp', category: 'MODULES', title: 'Business Plan', subtitle: 'Prévisions & levée de fonds', module: 'business-plan' },
-  { id: 'mod-admin', category: 'MODULES', title: 'Administration', subtitle: 'Paramètres entreprise & exercices', module: 'admin' },
-  { id: 'mod-auth', category: 'MODULES', title: 'Utilisateurs & Sécurité', subtitle: 'Rôles RBAC & invitations', module: 'auth' },
+  { id: 'mod-dashboard', category: 'MODULES', title: 'Tableau de bord', subtitle: 'Pilotage & KPIs financiers', keywords: 'accueil kpi ca marge resultat', module: 'dashboard' },
+  { id: 'mod-analysis', category: 'MODULES', title: 'Analyse financière', subtitle: 'Ratios, SIG, BFR & diagnostic', keywords: 'ratios sig ebe diagnostic rentabilite solvabilite', module: 'financial-analysis' },
+  { id: 'mod-budget', category: 'MODULES', title: 'Budgets & Prévisions', subtitle: 'Suivi budgétaire et écarts', keywords: 'previsionnel ecart depenses', module: 'budget' },
+  { id: 'mod-compta', category: 'MODULES', title: "Comptabilité — Vue d'ensemble", subtitle: 'Cockpit comptable SYSCOHADA', keywords: 'comptabilite syscohada', module: 'accounting', subTab: 'dashboard' },
+  { id: 'mod-saisie', category: 'MODULES', title: 'Saisie comptable', subtitle: 'Nouvelle écriture débit / crédit', keywords: 'ecriture brouillard piece debit credit', module: 'accounting', subTab: 'saisie' },
+  { id: 'mod-journaux', category: 'MODULES', title: 'Journaux comptables', subtitle: 'Ventes, Achats, Banque, Caisse, OD', keywords: 'journal achats ventes banque caisse od salaires', module: 'accounting', subTab: 'journaux' },
+  { id: 'mod-plan', category: 'MODULES', title: 'Plan comptable SYSCOHADA', subtitle: 'Comptes classes 1 à 8', keywords: 'ohada classe compte', module: 'accounting', subTab: 'plan' },
+  { id: 'mod-tiers', category: 'MODULES', title: 'Comptes tiers auxiliaires', subtitle: '411 Clients, 401 Fournisseurs, 421 Salariés', keywords: 'auxiliaire tiers 411 401', module: 'accounting', subTab: 'auxiliaires' },
+  { id: 'mod-gl', category: 'MODULES', title: 'Grand livre', subtitle: 'Mouvements détaillés par compte', keywords: 'grand-livre mouvements solde', module: 'accounting', subTab: 'grand-livre' },
+  { id: 'mod-balance', category: 'MODULES', title: 'Balance générale', subtitle: 'Soldes débiteurs et créditeurs', keywords: 'balance 6 colonnes', module: 'accounting', subTab: 'balance' },
+  { id: 'mod-lettrage', category: 'MODULES', title: 'Lettrage des tiers', subtitle: 'Rapprochement factures / règlements', keywords: 'lettrer pointage', module: 'accounting', subTab: 'lettrage' },
+  { id: 'mod-rappro', category: 'MODULES', title: 'Rapprochement bancaire', subtitle: 'Pointage relevés bancaires', keywords: 'banque releve rapprochement', module: 'accounting', subTab: 'rapprochement-bancaire' },
+  { id: 'mod-finperiode', category: 'MODULES', title: 'Fin de période', subtitle: 'Régularisations CCA, PAR, CAP', keywords: 'regularisation dotation provision', module: 'accounting', subTab: 'fin-periode' },
+  { id: 'mod-cloture', category: 'MODULES', title: "Clôture d'exercice", subtitle: 'Arrêté comptable et A-Nouveaux', keywords: 'cloturer verrouiller a-nouveaux', module: 'accounting', subTab: 'cloture' },
+  { id: 'mod-controles', category: 'MODULES', title: 'Contrôles & Anomalies comptables', subtitle: 'Vérification conformité SYSCOHADA', keywords: 'anomalie verification conformite', module: 'accounting', subTab: 'controles' },
+  { id: 'mod-treasury', category: 'MODULES', title: 'Trésorerie — Banques & Caisses', subtitle: 'Comptes bancaires, caisses & Mobile Money', keywords: 'tresorerie caisse banque mobile money solde', module: 'treasury', subTab: 2 },
+  { id: 'mod-treasury-rappro', category: 'MODULES', title: 'Trésorerie — Rapprochements', subtitle: 'Import CSV relevés bancaires', keywords: 'import releve csv banque', module: 'treasury', subTab: 8 },
+  { id: 'mod-treasury-prev', category: 'MODULES', title: 'Trésorerie — Prévisions', subtitle: 'Cashflow prévisionnel 30/60/90j', keywords: 'cashflow previsions liquidite', module: 'treasury', subTab: 9 },
+  { id: 'mod-fiscalite', category: 'MODULES', title: 'Fiscalité — Déclarations TVA & AIR', subtitle: 'TVA collectée/déductible, AIR, calendrier', keywords: 'impot tva air dsf fiscal calendrier', module: 'fiscalite', subTab: 1 },
+  { id: 'mod-clients', category: 'MODULES', title: 'Clients & Créances', subtitle: 'Portefeuille clients & encours', keywords: 'client creance relance', module: 'clients' },
+  { id: 'mod-suppliers', category: 'MODULES', title: 'Fournisseurs & Dettes', subtitle: 'Portefeuille fournisseurs & échéances', keywords: 'fournisseur dette facture', module: 'suppliers' },
+  { id: 'mod-commandes', category: 'MODULES', title: 'Commandes & Livraisons', subtitle: 'Bons de commande et bons de livraison', keywords: 'commande livraison bl bc', module: 'commandes' },
+  { id: 'mod-invoicing', category: 'MODULES', title: 'Facturation', subtitle: 'Factures ventes/achats/avoirs & PDF', keywords: 'facture devis avoir tva air pdf', module: 'invoicing' },
+  { id: 'mod-reports', category: 'MODULES', title: 'États financiers OHADA', subtitle: 'Bilan, Compte de Résultat, TFT & Liasse', keywords: 'bilan compte de resultat tft liasse dsf', module: 'reports', subTab: 2 },
+  { id: 'mod-stocks', category: 'MODULES', title: 'Stocks & Inventaire', subtitle: 'Articles, mouvements & valorisation CUMP', keywords: 'stock article inventaire cump entree sortie', module: 'stocks' },
+  { id: 'mod-immo', category: 'MODULES', title: 'Immobilisations', subtitle: 'Actifs, cessions & dotations amortissements', keywords: 'immobilisation actif amortissement dotation cession', module: 'immobilisations' },
+  { id: 'mod-paie', category: 'MODULES', title: 'Paie & Bulletins', subtitle: 'Salariés, CNSS/CNPS, IRPP & bulletins', keywords: 'paie salaire bulletin employe cnss cnps irpp smig', module: 'paie' },
+  { id: 'mod-ged', category: 'MODULES', title: 'GED & Justificatifs', subtitle: 'Documents archivés et pièces comptables', keywords: 'ged document fichier pdf piece justificatif', module: 'documents' },
+  { id: 'mod-ai', category: 'MODULES', title: 'Assistant IA', subtitle: 'OCR factures, chat & analyses prédictives', keywords: 'ia intelligence ocr gemini assistant', module: 'ai' },
+  { id: 'mod-bp', category: 'MODULES', title: 'Business Plan', subtitle: 'Projections financières, VAN & TRI', keywords: 'business plan levee fonds van tri', module: 'business-plan' },
+  { id: 'mod-admin', category: 'MODULES', title: 'Administration & Paramètres', subtitle: 'Fiche entreprise, RCCM, NIF, exercices', keywords: 'parametre entreprise rccm nif capital logo', module: 'admin' },
+  { id: 'mod-auth', category: 'MODULES', title: 'Utilisateurs & Sécurité RBAC', subtitle: 'Gestion des rôles, membres & invitations', keywords: 'utilisateur role securite invitation admin', module: 'auth' },
+  { id: 'mod-audit', category: 'MODULES', title: "Piste d'audit", subtitle: 'Historique des actions sensibles', keywords: 'audit trace log historique', module: 'audit' },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -98,12 +149,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onNavigate,
   onRefresh,
 }) => {
+  const { companies, switchCompany } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState<SearchCategory>('ALL');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [activeResultIndex, setActiveResultIndex] = useState(0);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshDoneFlash, setRefreshDoneFlash] = useState(false);
@@ -118,6 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const initials = user.name
     .split(' ')
@@ -127,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     .join('')
     .toUpperCase();
 
-  // Close all popovers when clicking outside
+  // Close popovers on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -146,43 +200,184 @@ export const Navbar: React.FC<NavbarProps> = ({
     if (searchDataLoaded || searchLoading) return;
     setSearchLoading(true);
     try {
-      const [clients, suppliers, invoices, entries, accounts] = await Promise.all([
+      const currentYear = new Date().getFullYear();
+      const [
+        clients,
+        suppliers,
+        invoices,
+        entries,
+        accounts,
+        treasuryAccounts,
+        treasuryTxs,
+        stockArticles,
+        immobilisations,
+        commandes,
+        bonsLivraison,
+        employees,
+        bulletins,
+        budgets,
+        businessPlans,
+        documents,
+        usersList,
+        auditPage,
+      ] = await Promise.all([
         api.getClients().catch(() => []),
         api.getSuppliers().catch(() => []),
         api.getInvoices().catch(() => []),
         api.getEntries().catch(() => []),
         api.getAccounts().catch(() => []),
+        api.getTreasuryAccounts().catch(() => []),
+        api.getTreasuryTransactions().catch(() => []),
+        api.getStockArticles().catch(() => []),
+        api.getImmobilisations().catch(() => []),
+        api.getCommandes().catch(() => []),
+        api.getBonsLivraison().catch(() => []),
+        api.getEmployees().catch(() => []),
+        api.getBulletins().catch(() => []),
+        api.getBudgets(currentYear).catch(() => []),
+        api.getBusinessPlans().catch(() => []),
+        api.getDocuments().catch(() => []),
+        user.role === 'ADMIN' ? api.getUsers().catch(() => []) : Promise.resolve([]),
+        user.role === 'ADMIN' || user.role === 'COMPTABLE'
+          ? api.getAuditLog({ limit: 50 }).catch(() => null)
+          : Promise.resolve(null),
       ]);
 
+      const cur = company.currency || 'FCFA';
       const items: SearchEntryItem[] = [
+        ...companies.map((c) => ({
+          id: `comp-${c.id}`,
+          category: 'ADMIN_AUDIT' as const,
+          title: `Entreprise : ${c.name}`,
+          subtitle: `${c.id === company.id ? 'Active · ' : 'Basculer vers cette entreprise · '}${c.currency || 'XAF'}${c.rccm ? ` · RCCM ${c.rccm}` : ''}`,
+          keywords: `${c.name} ${c.legalName || ''} ${c.rccm || ''} ${c.nif || ''} ${c.city || ''} ${c.country || ''}`,
+          switchCompanyId: c.id,
+        })),
         ...clients.map((c) => ({
           id: `cli-${c.id}`,
           category: 'CLIENTS' as const,
-          title: c.name,
-          subtitle: `Client${c.email ? ` · ${c.email}` : ''}${c.phone ? ` · ${c.phone}` : ''}`,
+          title: `${c.code ? `${c.code} — ` : ''}${c.name}`,
+          subtitle: `Client · Solde ${Math.round(c.balance || 0).toLocaleString('fr-FR')} ${cur}${c.email ? ` · ${c.email}` : ''}${c.phone ? ` · ${c.phone}` : ''}`,
+          keywords: `${c.nif || ''} ${c.address || ''} ${c.balance || 0}`,
           module: 'clients' as ModuleId,
         })),
         ...suppliers.map((s) => ({
           id: `sup-${s.id}`,
           category: 'SUPPLIERS' as const,
-          title: s.name,
-          subtitle: `Fournisseur${s.email ? ` · ${s.email}` : ''}${s.phone ? ` · ${s.phone}` : ''}`,
+          title: `${s.code ? `${s.code} — ` : ''}${s.name}`,
+          subtitle: `Fournisseur · Solde ${Math.round(s.balance || 0).toLocaleString('fr-FR')} ${cur}${s.email ? ` · ${s.email}` : ''}${s.phone ? ` · ${s.phone}` : ''}`,
+          keywords: `${s.nif || ''} ${s.address || ''} ${s.balance || 0}`,
           module: 'suppliers' as ModuleId,
         })),
         ...invoices.map((inv) => ({
           id: `inv-${inv.id}`,
           category: 'INVOICES' as const,
           title: `${inv.invoiceNumber || 'Facture'} — ${inv.tierName || ''}`.trim(),
-          subtitle: `Facture · ${Math.round(inv.totalTTC || 0).toLocaleString('fr-FR')} ${company.currency || 'FCFA'} · ${inv.status}`,
+          subtitle: `Facture ${inv.type} · ${Math.round(inv.totalTTC || 0).toLocaleString('fr-FR')} ${cur} · ${inv.status} · ${inv.date}`,
+          keywords: `${inv.totalTTC || 0} ${inv.paymentReference || ''} ${inv.notes || ''} ${(inv.items || []).map((i) => i.description).join(' ')}`,
           module: 'invoicing' as ModuleId,
         })),
-        ...entries.slice(0, 100).map((e) => ({
-          id: `ent-${e.id}`,
-          category: 'ENTRIES' as const,
-          title: `${e.entryNumber || e.pieceNumber || 'Écriture'} — ${e.wording}`,
-          subtitle: `Journal ${e.journalType} · ${e.date}`,
-          module: 'accounting' as ModuleId,
-          subTab: 'journaux',
+        ...entries.map((e) => {
+          const totalDebit = (e.lines || []).reduce((acc, l) => acc + (Number(l.debit) || 0), 0);
+          return {
+            id: `ent-${e.id}`,
+            category: 'ENTRIES' as const,
+            title: `${e.entryNumber || e.pieceNumber || 'Écriture'} — ${e.wording}`,
+            subtitle: `Journal ${e.journalType} · ${e.date} · ${Math.round(totalDebit).toLocaleString('fr-FR')} ${cur}`,
+            keywords: `${e.pieceNumber || ''} ${totalDebit} ${(e.lines || []).map((l) => `${l.accountCode} ${l.accountLabel} ${l.description || ''} ${l.reference || ''}`).join(' ')}`,
+            module: 'accounting' as ModuleId,
+            subTab: 'journaux',
+          };
+        }),
+        ...treasuryAccounts.map((t) => ({
+          id: `tacc-${t.id}`,
+          category: 'TREASURY' as const,
+          title: `${t.code} — ${t.name}`,
+          subtitle: `${t.type} · Solde ${Math.round(t.balance || 0).toLocaleString('fr-FR')} ${t.currency || cur}${t.accountNumber ? ` · N° ${t.accountNumber}` : ''}`,
+          keywords: `${t.rib || ''} ${t.accountNumber || ''} ${t.balance || 0}`,
+          module: 'treasury' as ModuleId,
+          subTab: 2,
+        })),
+        ...treasuryTxs.map((tx) => ({
+          id: `ttx-${tx.id}`,
+          category: 'TREASURY' as const,
+          title: `${tx.reference || tx.type} — ${tx.description || tx.tierName || tx.category}`,
+          subtitle: `${tx.treasuryAccountName} · ${Math.round(tx.amount || 0).toLocaleString('fr-FR')} ${cur} · ${tx.date} · ${tx.status}`,
+          keywords: `${tx.tierName || ''} ${tx.category} ${tx.amount || 0}`,
+          module: 'treasury' as ModuleId,
+          subTab: 2,
+        })),
+        ...commandes.map((cmd) => ({
+          id: `cmd-${cmd.id}`,
+          category: 'COMMANDES' as const,
+          title: `${cmd.numero} — ${cmd.tierName}`,
+          subtitle: `Commande ${cmd.type} · ${Math.round(cmd.totalTTC || 0).toLocaleString('fr-FR')} ${cur} · ${cmd.status} · ${cmd.date}`,
+          keywords: `${cmd.notes || ''} ${(cmd.items || []).map((i) => i.description).join(' ')}`,
+          module: 'commandes' as ModuleId,
+        })),
+        ...bonsLivraison.map((bl) => ({
+          id: `bl-${bl.id}`,
+          category: 'COMMANDES' as const,
+          title: `${bl.numero} — ${bl.tierName}`,
+          subtitle: `Bon de livraison ${bl.type} · ${bl.status} · ${bl.date}`,
+          keywords: (bl.items || []).map((i) => i.description).join(' '),
+          module: 'commandes' as ModuleId,
+        })),
+        ...stockArticles.map((art) => ({
+          id: `stk-${art.id}`,
+          category: 'STOCKS_IMMO' as const,
+          title: `${art.code} — ${art.label}`,
+          subtitle: `Stock (${art.unite}) · Qté ${art.etat?.quantite ?? 0} · Compte ${art.accountCodeStock}`,
+          keywords: `${art.accountCodeStock} ${art.unite}`,
+          module: 'stocks' as ModuleId,
+        })),
+        ...immobilisations.map((imm) => ({
+          id: `imm-${imm.id}`,
+          category: 'STOCKS_IMMO' as const,
+          title: `${imm.code} — ${imm.label}`,
+          subtitle: `Immobilisation · ${Math.round(imm.valeurAcquisitionHT || 0).toLocaleString('fr-FR')} ${cur} · ${imm.status}`,
+          keywords: `${imm.accountCode} ${imm.dateAcquisition}`,
+          module: 'immobilisations' as ModuleId,
+        })),
+        ...employees.map((emp) => ({
+          id: `emp-${emp.id}`,
+          category: 'PAIE' as const,
+          title: `${emp.matricule} — ${emp.nom}`,
+          subtitle: `Salarié · ${emp.poste} · Salaire base ${Math.round(emp.salaireBase || 0).toLocaleString('fr-FR')} ${cur}`,
+          keywords: `${emp.numeroCNSS || ''} ${emp.statut}`,
+          module: 'paie' as ModuleId,
+        })),
+        ...bulletins.map((b) => ({
+          id: `bul-${b.id}`,
+          category: 'PAIE' as const,
+          title: `Bulletin ${b.periodMonth}/${b.periodYear} — ${b.employeeName}`,
+          subtitle: `Paie · Net ${Math.round(b.net || 0).toLocaleString('fr-FR')} ${cur} · ${b.status}`,
+          keywords: `${b.periodYear} ${b.periodMonth} ${b.net || 0}`,
+          module: 'paie' as ModuleId,
+        })),
+        ...budgets.map((bg) => ({
+          id: `bdg-${bg.id}`,
+          category: 'MODULES' as const,
+          title: `Budget compte ${bg.accountCode} (${bg.exercice})`,
+          subtitle: `Montant budgété : ${Math.round(bg.amountBudgeted || 0).toLocaleString('fr-FR')} ${cur}`,
+          keywords: `budget ${bg.accountCode} ${bg.exercice} ${bg.amountBudgeted}`,
+          module: 'budget' as ModuleId,
+        })),
+        ...businessPlans.map((bp) => ({
+          id: `bp-${bp.id}`,
+          category: 'MODULES' as const,
+          title: `Business Plan — ${bp.title}`,
+          subtitle: `Investissement ${Math.round(bp.investmentAmount || 0).toLocaleString('fr-FR')} ${cur} · Score ${bp.creditScore}/100`,
+          keywords: bp.projectDescription,
+          module: 'business-plan' as ModuleId,
+        })),
+        ...documents.map((doc) => ({
+          id: `doc-${doc.id}`,
+          category: 'DOCUMENTS' as const,
+          title: doc.name || doc.originalName,
+          subtitle: `GED · ${doc.category}${doc.linkedPieceNumber ? ` · Pièce ${doc.linkedPieceNumber}` : ''}`,
+          keywords: `${doc.originalName} ${(doc.tags || []).join(' ')} ${doc.linkedPieceNumber || ''}`,
+          module: 'documents' as ModuleId,
         })),
         ...accounts.map((acc) => ({
           id: `acc-${acc.code}`,
@@ -192,13 +387,45 @@ export const Navbar: React.FC<NavbarProps> = ({
           module: 'accounting' as ModuleId,
           subTab: 'plan',
         })),
+        ...usersList.map((u) => ({
+          id: `usr-${u.id}`,
+          category: 'ADMIN_AUDIT' as const,
+          title: `Utilisateur : ${u.name}`,
+          subtitle: `${u.email} · Rôle ${roleLabel[u.role] || u.role}`,
+          module: 'auth' as ModuleId,
+        })),
+        ...(auditPage?.items || []).map((log) => ({
+          id: `aud-${log.id}`,
+          category: 'ADMIN_AUDIT' as const,
+          title: `Audit : ${log.action}`,
+          subtitle: `${log.userName || log.userEmail} · ${log.entityType || 'Système'} · ${log.createdAt?.substring(0, 10) || ''}`,
+          keywords: `${log.entityId || ''} ${log.userEmail || ''}`,
+          module: 'audit' as ModuleId,
+        })),
       ];
       setDataItems(items);
       setSearchDataLoaded(true);
     } finally {
       setSearchLoading(false);
     }
-  }, [searchDataLoaded, searchLoading, company.currency]);
+  }, [searchDataLoaded, searchLoading, company.currency, company.id, companies, user.role]);
+
+  // Keyboard shortcut Ctrl+K / Cmd+K to open search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+        setFilterOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
+        searchInputRef.current?.focus();
+        loadSearchIndex();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [loadSearchIndex]);
 
   // Load real alerts for notifications
   const loadNotifications = useCallback(async () => {
@@ -277,15 +504,45 @@ export const Navbar: React.FC<NavbarProps> = ({
     loadNotifications();
   }, [loadNotifications]);
 
-  const filteredResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const pool = [...MODULE_SHORTCUTS, ...dataItems].filter((item) => {
-      if (searchFilter !== 'ALL' && item.category !== searchFilter) return false;
-      if (!q) return item.category === 'MODULES';
-      return item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q);
-    });
-    return pool.slice(0, 12);
+  const { filteredResults, totalMatches } = useMemo(() => {
+    const tokens = normalizeText(searchQuery.trim()).split(/\s+/).filter(Boolean);
+    const allPool = [...MODULE_SHORTCUTS, ...dataItems];
+
+    const matched: { item: SearchEntryItem; score: number }[] = [];
+    for (const item of allPool) {
+      if (searchFilter !== 'ALL' && item.category !== searchFilter) continue;
+      if (tokens.length === 0) {
+        if (searchFilter === 'ALL' && item.category !== 'MODULES') continue;
+        matched.push({ item, score: 1 });
+        continue;
+      }
+
+      const normTitle = normalizeText(item.title);
+      const normSub = normalizeText(item.subtitle);
+      const normKw = normalizeText(item.keywords || '');
+      const haystack = `${normTitle} ${normSub} ${normKw}`;
+
+      if (!tokens.every((tok) => haystack.includes(tok))) continue;
+
+      let score = 0;
+      const joined = tokens.join(' ');
+      if (normTitle.startsWith(joined)) score += 100;
+      else if (normTitle.includes(joined)) score += 60;
+      else if (tokens.every((t) => normTitle.includes(t))) score += 40;
+      if (item.category !== 'MODULES') score += 10;
+      matched.push({ item, score });
+    }
+
+    matched.sort((a, b) => b.score - a.score);
+    return {
+      filteredResults: matched.slice(0, 40).map((m) => m.item),
+      totalMatches: matched.length,
+    };
   }, [searchQuery, searchFilter, dataItems]);
+
+  useEffect(() => {
+    setActiveResultIndex(0);
+  }, [searchQuery, searchFilter]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !readIds.has(n.id)).length,
@@ -306,11 +563,20 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
-  const handleSelectSearchResult = (item: SearchEntryItem) => {
+  const handleSelectSearchResult = async (item: SearchEntryItem) => {
     setSearchOpen(false);
     setFilterOpen(false);
     setSearchQuery('');
-    onNavigate(item.module, item.subTab);
+    if (item.switchCompanyId) {
+      if (item.switchCompanyId !== company.id) {
+        await switchCompany(item.switchCompanyId);
+      }
+      onNavigate('admin');
+      return;
+    }
+    if (item.module) {
+      onNavigate(item.module, item.subTab);
+    }
   };
 
   const handleSelectNotification = (notif: NotificationItem) => {
@@ -322,7 +588,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header
       ref={containerRef}
-      className="h-16 flex items-center justify-between px-6 sticky top-0 z-30"
+      className="h-16 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30 gap-3"
       style={{
         background: '#ffffff',
         borderBottom: '1px solid #EDE9FE',
@@ -330,8 +596,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       }}
     >
       {/* Gauche : Titre + fil d'Ariane */}
-      <div className="flex flex-col justify-center min-w-0">
-        <h1 className="text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
+      <div className="flex flex-col justify-center min-w-0 shrink">
+        <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
           {currentModule}
         </h1>
         <div className="text-[11px] font-medium truncate" style={{ color: '#9CA3AF' }}>
@@ -345,14 +611,21 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Centre : Barre de recherche + Filtre */}
-      <div className="hidden lg:flex items-center gap-2 mx-6 flex-1 max-w-md relative">
+      {/* Centre : Barre de recherche universelle élargie + Filtre */}
+      <div
+        className={`${
+          searchOpen
+            ? 'flex fixed top-16 left-0 right-0 px-4 py-3 bg-white border-b border-violet-100 shadow-lg z-40 md:static md:p-0 md:bg-transparent md:border-0 md:shadow-none'
+            : 'hidden md:flex'
+        } items-center gap-2 md:mx-2 flex-1 max-w-xl relative`}
+      >
         <div className="relative w-full">
           <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5"
-            style={{ color: '#9CA3AF' }}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
+            style={{ color: searchOpen ? '#6B4EFF' : '#9CA3AF' }}
           />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onFocus={() => {
@@ -371,33 +644,49 @@ export const Navbar: React.FC<NavbarProps> = ({
               if (e.key === 'Escape') {
                 setSearchOpen(false);
                 setFilterOpen(false);
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setSearchOpen(true);
+                setActiveResultIndex((i) => Math.min(i + 1, Math.max(0, filteredResults.length - 1)));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveResultIndex((i) => Math.max(i - 1, 0));
               } else if (e.key === 'Enter' && filteredResults.length > 0) {
                 e.preventDefault();
-                handleSelectSearchResult(filteredResults[0]);
+                handleSelectSearchResult(filteredResults[activeResultIndex] || filteredResults[0]);
               }
             }}
             placeholder={
               searchFilter === 'ALL'
-                ? 'Rechercher module, client, facture, compte...'
-                : `Filtrer : ${FILTER_LABELS.find((f) => f.key === searchFilter)?.label}...`
+                ? 'Rechercher partout : modules, clients, factures, écritures, stocks, paie, comptes...'
+                : `Rechercher dans ${FILTER_LABELS.find((f) => f.key === searchFilter)?.label}...`
             }
-            className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border focus:outline-none transition-all"
+            className="w-full pl-10 pr-20 py-2 text-xs rounded-xl border focus:outline-none transition-all"
             style={{
               background: '#F8F7FF',
               border: searchOpen ? '1.5px solid #6B4EFF' : '1.5px solid #EDE9FE',
               color: '#1E1060',
             }}
           />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              title="Effacer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                className="text-slate-400 hover:text-slate-600 p-0.5"
+                title="Effacer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <span className="hidden xl:inline-block px-1.5 py-0.5 text-[9px] font-bold text-slate-400 bg-white border border-violet-100 rounded">
+                Ctrl+K
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Bouton Filtrer */}
@@ -425,10 +714,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Popover Filtre */}
         {filterOpen && (
-          <div className="absolute top-full right-0 mt-2 w-64 bg-white rounded-2xl border border-violet-100 shadow-2xl p-3 z-50 space-y-2.5">
+          <div className="absolute top-full right-0 mt-2 w-80 bg-white rounded-2xl border border-violet-100 shadow-2xl p-3.5 z-50 space-y-2.5">
             <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
               <span className="text-[11px] font-extrabold text-[#1E1060] uppercase tracking-wider">
-                Filtrer par catégorie
+                Filtrer par domaine
               </span>
               {searchFilter !== 'ALL' && (
                 <button
@@ -451,6 +740,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       setSearchFilter(f.key);
                       setFilterOpen(false);
                       setSearchOpen(true);
+                      searchInputRef.current?.focus();
                     }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
                       active
@@ -466,56 +756,107 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         )}
 
-        {/* Popover Résultats de recherche */}
+        {/* Popover Résultats de recherche universelle (large) */}
         {searchOpen && (
-          <div className="absolute top-full left-0 right-10 mt-2 bg-white rounded-2xl border border-violet-100 shadow-2xl overflow-hidden z-50">
-            <div className="px-3.5 py-2 bg-[#F8F7FF] border-b border-violet-100 flex items-center justify-between text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-              <span>
-                {searchQuery.trim()
-                  ? `Résultats (${filteredResults.length})`
-                  : 'Accès rapide aux modules'}
-              </span>
-              {searchLoading && (
-                <span className="flex items-center gap-1 text-[#6B4EFF]">
-                  <Loader2 className="w-3 h-3 animate-spin" /> Chargement...
+          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-[680px] max-w-[92vw] bg-white rounded-2xl border border-violet-200 shadow-2xl overflow-hidden z-50">
+            {/* Barre de filtres intégrée */}
+            <div className="px-3.5 py-2.5 bg-[#F8F7FF] border-b border-violet-100 space-y-2">
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                <span>
+                  {searchQuery.trim()
+                    ? `${totalMatches} résultat${totalMatches > 1 ? 's' : ''} trouvé${totalMatches > 1 ? 's' : ''}${totalMatches > filteredResults.length ? ` (top ${filteredResults.length})` : ''}`
+                    : searchFilter === 'ALL'
+                    ? `Accès rapide · ${dataItems.length} éléments indexés`
+                    : `${FILTER_LABELS.find((f) => f.key === searchFilter)?.label} (${totalMatches})`}
                 </span>
-              )}
+                {searchLoading && (
+                  <span className="flex items-center gap-1 text-[#6B4EFF]">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Indexation complète...
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                {FILTER_LABELS.map((f) => {
+                  const active = searchFilter === f.key;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setSearchFilter(f.key)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap transition-all ${
+                        active
+                          ? 'bg-[#6B4EFF] text-white shadow-sm'
+                          : 'bg-white text-slate-600 border border-violet-100 hover:bg-violet-50 hover:text-[#6B4EFF]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-50">
+
+            <div className="max-h-[420px] overflow-y-auto divide-y divide-slate-50">
               {filteredResults.length === 0 ? (
-                <div className="p-5 text-center text-xs text-slate-400">
-                  Aucun résultat pour « {searchQuery} »
+                <div className="p-8 text-center text-xs text-slate-400">
+                  Aucun résultat pour « {searchQuery} » dans{' '}
+                  {FILTER_LABELS.find((f) => f.key === searchFilter)?.label.toLowerCase()}.
                 </div>
               ) : (
-                filteredResults.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectSearchResult(item)}
-                    className="w-full text-left px-3.5 py-2.5 hover:bg-[#F8F7FF] transition-colors flex items-center justify-between gap-2 group"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#1E1060] truncate group-hover:text-[#6B4EFF]">
-                        {item.title}
+                filteredResults.map((item, idx) => {
+                  const isHighlighted = idx === activeResultIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onMouseEnter={() => setActiveResultIndex(idx)}
+                      onClick={() => handleSelectSearchResult(item)}
+                      className={`w-full text-left px-4 py-2.5 transition-colors flex items-center justify-between gap-3 group ${
+                        isHighlighted ? 'bg-[#F3F0FF]' : 'hover:bg-[#F8F7FF]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className={`text-xs font-bold truncate ${isHighlighted ? 'text-[#6B4EFF]' : 'text-[#1E1060]'}`}>
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate mt-0.5">{item.subtitle}</div>
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate">{item.subtitle}</div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-violet-50 text-[#6B4EFF] uppercase">
-                        {FILTER_LABELS.find((f) => f.key === item.category)?.label}
-                      </span>
-                      <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-[#6B4EFF]" />
-                    </div>
-                  </button>
-                ))
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-md bg-violet-50 text-[#6B4EFF] border border-violet-100 uppercase">
+                          {CATEGORY_BADGE[item.category]}
+                        </span>
+                        <ArrowRight className={`w-3.5 h-3.5 ${isHighlighted ? 'text-[#6B4EFF]' : 'text-slate-300'}`} />
+                      </div>
+                    </button>
+                  );
+                })
               )}
+            </div>
+
+            <div className="px-3.5 py-1.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+              <span>↑↓ naviguer · ↵ ouvrir · Échap fermer</span>
+              <span>Modules, tiers, écritures, trésorerie, stocks, paie, GED & comptes</span>
             </div>
           </div>
         )}
       </div>
 
       {/* Droite : Actions + Profil */}
-      <div className="flex items-center gap-3 relative">
+      <div className="flex items-center gap-2.5 relative shrink-0">
+        {/* Bouton recherche mobile */}
+        <button
+          type="button"
+          onClick={() => {
+            setSearchOpen((v) => !v);
+            loadSearchIndex();
+          }}
+          className="md:hidden p-2 rounded-xl border"
+          style={{ background: '#F8F7FF', border: '1.5px solid #EDE9FE', color: '#6B4EFF' }}
+          title="Rechercher"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+
         {/* Bouton actualiser */}
         <button
           type="button"
