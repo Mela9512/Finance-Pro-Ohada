@@ -152,6 +152,63 @@ export const WORK_POSTES: WorkPosteConfig[] = [
 ];
 
 const STORAGE_KEY = 'melo_work_poste_v1';
+const HOLDERS_STORAGE_PREFIX = 'melo_poste_holders_v1_';
+
+export type PosteHoldersMap = Record<WorkPosteId, string>;
+
+export function getDefaultPosteHolders(connectedUserName?: string): PosteHoldersMap {
+  const owner = connectedUserName?.trim() || 'Direction Générale';
+  return {
+    dirigeant: owner,
+    comptable: 'Awa NDIAYE',
+    tresorier: 'Moussa DIALLO',
+    fiscaliste: 'Fatou SOW',
+    cabinet: 'Cabinet KONÉ & Associés',
+    commercial: 'Sébastien KAMGA',
+    stocks: 'Ibrahim TOURÉ',
+    rh: 'Clarisse MBARGA',
+    controleur: 'Mariama NDIAYE',
+    admin: owner,
+  };
+}
+
+export function loadPosteHolders(companyId?: string, connectedUserName?: string): PosteHoldersMap {
+  const defaults = getDefaultPosteHolders(connectedUserName);
+  try {
+    const key = `${HOLDERS_STORAGE_PREFIX}${companyId || 'default'}`;
+    const raw = localStorage.getItem(key);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return { ...defaults, ...parsed };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return defaults;
+}
+
+export function savePosteHolders(companyId: string | undefined, holders: PosteHoldersMap): void {
+  try {
+    const key = `${HOLDERS_STORAGE_PREFIX}${companyId || 'default'}`;
+    localStorage.setItem(key, JSON.stringify(holders));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getNameInitials(fullName: string): string {
+  return (
+    (fullName || 'U')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || 'U'
+  );
+}
 
 export function loadSavedWorkPoste(): WorkPosteId {
   try {

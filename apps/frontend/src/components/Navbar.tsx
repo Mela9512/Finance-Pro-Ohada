@@ -2,19 +2,21 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import {
   Bell, Search, LogOut, Filter, RefreshCw, ChevronDown,
   X, CheckCheck, AlertTriangle, AlertCircle, Info, ArrowRight,
-  Building2, ShieldCheck, Settings, Loader2,
+  Building2, ShieldCheck, Settings, Loader2, Pencil, Check,
 } from 'lucide-react';
 import { UserRole } from '@financepro/shared';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ModuleId } from './Sidebar';
-import { WorkPosteId, WorkPosteTask, getWorkPosteConfig } from '../utils/workPostes';
+import { WorkPosteId, WorkPosteTask, getNameInitials, getWorkPosteConfig } from '../utils/workPostes';
 
 interface NavbarProps {
   currentModule: string;
   user: { name: string; email: string; role: UserRole };
   company: { id?: string; name: string; rccm?: string; nif?: string; currency: string };
   activePoste?: WorkPosteId;
+  activePosteHolderName?: string;
+  onUpdatePosteHolder?: (poste: WorkPosteId, name: string) => void;
   activePosteTasks?: WorkPosteTask[];
   activeYear?: string;
   onLogout: () => void;
@@ -150,6 +152,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   user,
   company,
   activePoste = 'comptable',
+  activePosteHolderName,
+  onUpdatePosteHolder,
   activePosteTasks = [],
   activeYear = '2026',
   onLogout,
@@ -164,8 +168,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [posteTasksOpen, setPosteTasksOpen] = useState(false);
+  const [editingHolder, setEditingHolder] = useState(false);
+  const [holderDraft, setHolderDraft] = useState('');
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   const currentPosteConfig = getWorkPosteConfig(activePoste);
+  const displayedHolderName = activePosteHolderName?.trim() || user.name;
+  const displayedInitials = getNameInitials(displayedHolderName);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshDoneFlash, setRefreshDoneFlash] = useState(false);
@@ -1088,12 +1096,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Séparateur */}
         <div className="h-8 w-px" style={{ background: '#EDE9FE' }} />
 
-        {/* Profil utilisateur */}
+        {/* Profil du poste actif (ex: [AN] Awa NDIAYE / Comptable) */}
         <div className="relative">
           <button
             type="button"
             onClick={() => {
               setProfileOpen((v) => !v);
+              setEditingHolder(false);
               setFilterOpen(false);
               setSearchOpen(false);
               setNotifOpen(false);
@@ -1101,30 +1110,85 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-[#F8F7FF] transition-colors text-left"
           >
             <div
-              className="w-9 h-9 rounded-full flex items-center justify-center font-extrabold text-xs text-white shadow-md"
-              style={{ background: 'linear-gradient(135deg, #6B4EFF 0%, #8B72FF 100%)' }}
+              className="w-9 h-9 rounded-full flex items-center justify-center font-extrabold text-xs text-white shadow-md shrink-0"
+              style={{ background: '#2563EB' }}
             >
-              {initials}
+              {displayedInitials}
             </div>
-            <div className="hidden sm:block">
-              <div className="text-xs font-bold leading-tight" style={{ color: '#1E1060' }}>
-                {user.name}
+            <div className="hidden sm:block max-w-[140px]">
+              <div className="text-xs font-extrabold leading-tight truncate text-slate-900">
+                {displayedHolderName}
               </div>
-              <div className="text-[10px] font-semibold" style={{ color: roleColor[user.role] }}>
-                {roleLabel[user.role]}
+              <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                {currentPosteConfig.label}
               </div>
             </div>
             <ChevronDown className="w-3.5 h-3.5 hidden sm:block" style={{ color: '#9CA3AF' }} />
           </button>
 
           {profileOpen && (
-            <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl border border-violet-100 shadow-2xl overflow-hidden z-50">
-              <div className="px-4 py-3 bg-[#F8F7FF] border-b border-violet-100">
-                <div className="text-xs font-extrabold text-[#1E1060] truncate">{user.name}</div>
-                <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
-                <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-bold text-[#6B4EFF]">
-                  <Building2 className="w-3 h-3" />
-                  <span className="truncate">{company.name}</span>
+            <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl border border-violet-100 shadow-2xl overflow-hidden z-50">
+              <div className="px-4 py-3 bg-[#F8FAFF] border-b border-slate-100 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-[#2563EB] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                      {displayedInitials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate">{displayedHolderName}</div>
+                      <div className="text-[11px] font-semibold text-[#2563EB] truncate">{currentPosteConfig.label}</div>
+                    </div>
+                  </div>
+                  {onUpdatePosteHolder && !editingHolder && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHolderDraft(displayedHolderName);
+                        setEditingHolder(true);
+                      }}
+                      className="p-1.5 rounded-lg bg-white hover:bg-blue-50 text-slate-500 hover:text-[#2563EB] border border-slate-200 transition-colors shrink-0"
+                      title={`Modifier le nom du poste ${currentPosteConfig.label}`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {editingHolder && onUpdatePosteHolder && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (holderDraft.trim()) {
+                        onUpdatePosteHolder(activePoste, holderDraft.trim());
+                      }
+                      setEditingHolder(false);
+                    }}
+                    className="flex items-center gap-1.5 pt-1"
+                  >
+                    <input
+                      type="text"
+                      value={holderDraft}
+                      onChange={(e) => setHolderDraft(e.target.value)}
+                      placeholder="Nom & Prénom..."
+                      autoFocus
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                    <button
+                      type="submit"
+                      className="p-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white"
+                      title="Enregistrer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                )}
+
+                <div className="pt-1.5 border-t border-slate-200/70 text-[10px] text-slate-500 space-y-0.5">
+                  <div className="truncate">Compte connecté : <strong className="text-slate-700">{user.name}</strong> ({roleLabel[user.role]})</div>
+                  <div className="flex items-center gap-1 text-[#6B4EFF] font-bold truncate">
+                    <Building2 className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{company.name}</span>
+                  </div>
                 </div>
               </div>
               <div className="p-1.5 space-y-0.5 text-xs">

@@ -4,7 +4,7 @@ import {
   LayoutDashboard, BookOpenCheck, Landmark, FileClock, ShieldCheck,
   TrendingUp, Wallet, FileSpreadsheet, Users, Truck, FolderOpen,
   Scale, Building2, Calendar, BarChart3, Bot, RefreshCw, Loader2,
-  Package, Users2, Target, Settings, Briefcase, ShoppingCart,
+  Package, Users2, Target, Settings, Briefcase, ShoppingCart, Pencil, Check,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +13,8 @@ import {
   WORK_POSTES,
   WorkPosteId,
   WorkPosteTasksMap,
+  PosteHoldersMap,
+  getNameInitials,
   getWorkPosteConfig,
 } from '../../utils/workPostes';
 
@@ -20,6 +22,8 @@ interface PosteWorkspaceModuleProps {
   activePoste: WorkPosteId;
   activeYear: string;
   posteTasks: WorkPosteTasksMap;
+  posteHolders: PosteHoldersMap;
+  onUpdatePosteHolder: (poste: WorkPosteId, name: string) => void;
   onSelectPoste: (poste: WorkPosteId) => void;
   onNavigate: (module: ModuleId, subTab?: any) => void;
 }
@@ -217,6 +221,8 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
   activePoste,
   activeYear,
   posteTasks,
+  posteHolders,
+  onUpdatePosteHolder,
   onSelectPoste,
   onNavigate,
 }) => {
@@ -224,11 +230,19 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
   const [stats, setStats] = useState<WorkspaceStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [switchingCompanyId, setSwitchingCompanyId] = useState<string | null>(null);
+  const [editingHolder, setEditingHolder] = useState(false);
+  const [holderDraft, setHolderDraft] = useState('');
 
   const cfg = getWorkPosteConfig(activePoste);
   const theme = POSTE_THEME[activePoste];
   const tasks = posteTasks[activePoste] || [];
+  const holderName = posteHolders[activePoste] || user?.name || cfg.label;
+  const holderInitials = getNameInitials(holderName);
   const cur = company?.currency || 'FCFA';
+
+  useEffect(() => {
+    setEditingHolder(false);
+  }, [activePoste]);
 
   const fmt = (v: number) =>
     `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} ${cur}`;
@@ -475,28 +489,64 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Bannière Exécutive du Poste */}
+      {/* Bannière Exécutive du Poste avec titulaire éditable ([AN] Awa NDIAYE / Comptable) */}
       <div className={`rounded-2xl bg-gradient-to-r ${theme.gradient} text-white p-6 shadow-lg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4`}>
         <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0 shadow-inner">
-            <span className="font-black text-base tracking-wider">{cfg.code}</span>
+          <div className="w-12 h-12 rounded-full bg-[#2563EB] border-2 border-white/35 flex items-center justify-center shrink-0 shadow-md">
+            <span className="font-black text-base tracking-wide text-white">{holderInitials}</span>
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-white/20 text-white">
-                Espace de {user?.name || 'Utilisateur'}
-              </span>
               <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/15 text-white/90">
-                POSTE : {cfg.label}
+                {cfg.code} · {cfg.label}
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20 text-white/85">
                 Exercice {activeYear} · {company?.name}
               </span>
             </div>
-            <h2 className="text-lg sm:text-xl font-black tracking-tight mt-1.5">
-              Bonjour {user?.name || 'Utilisateur'} — {theme.heroTitle}
-            </h2>
-            <p className="text-xs text-white/80 mt-0.5">{cfg.shortDesc}</p>
+            {editingHolder ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (holderDraft.trim()) {
+                    onUpdatePosteHolder(activePoste, holderDraft.trim());
+                  }
+                  setEditingHolder(false);
+                }}
+                className="flex items-center gap-2 mt-1.5"
+              >
+                <input
+                  type="text"
+                  value={holderDraft}
+                  onChange={(e) => setHolderDraft(e.target.value)}
+                  placeholder="Nom du responsable de ce poste…"
+                  autoFocus
+                  className="px-3 py-1.5 rounded-xl bg-white text-slate-900 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-300"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1"
+                >
+                  <Check className="w-3.5 h-3.5" /> Enregistrer
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                <h2 className="text-lg sm:text-xl font-black tracking-tight">{holderName}</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHolderDraft(holderName);
+                    setEditingHolder(true);
+                  }}
+                  className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white/90 transition-colors"
+                  title={`Modifier le nom assigné au poste ${cfg.label}`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <p className="text-xs text-white/80 mt-0.5">{cfg.label} — {cfg.shortDesc}</p>
           </div>
         </div>
 
@@ -719,13 +769,16 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-9 py-0.5 rounded-md text-center text-[10px] font-black tracking-wider shrink-0 ${
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
                           isAct ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
-                        {p.code}
+                        {getNameInitials(posteHolders[p.id] || p.label)}
                       </span>
-                      <span className="text-xs truncate">{p.label}</span>
+                      <div className="min-w-0">
+                        <div className="text-xs truncate leading-tight">{posteHolders[p.id] || p.label}</div>
+                        <div className="text-[10px] text-slate-400 font-medium truncate">{p.label}</div>
+                      </div>
                     </div>
                     <span className={`text-[11px] tabular-nums whitespace-nowrap ${isAct ? 'font-bold text-slate-600' : 'text-slate-400'}`}>
                       {count} à traiter

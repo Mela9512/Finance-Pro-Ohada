@@ -1736,12 +1736,11 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
       <div className="space-y-3">
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
-              <span>Bonjour, {currentUserName}</span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-extrabold">Espace de travail ERP</span>
+            <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+              Cockpit Financier &amp; Décisionnel ERP <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-extrabold">v3.5 IA Décision</span>
             </h2>
             <p className="text-xs font-medium text-slate-500 mt-0.5">
-              Cockpit Financier &amp; Décisionnel — Pilotage stratégique &amp; Baromètre IA · Norme SYSCOHADA Révisé
+              Pilotage stratégique, Baromètre IA &amp; Diagnostic de gouvernance — Norme SYSCOHADA Révisé
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">

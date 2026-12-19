@@ -6,11 +6,15 @@ import { Sidebar, ModuleId } from './components/Sidebar';
 import { AIAssistantWidget } from './components/AIAssistantWidget';
 import {
   EMPTY_POSTE_TASKS,
+  PosteHoldersMap,
   WorkPosteId,
   WorkPosteTasksMap,
   fetchWorkPosteTasks,
+  getDefaultPosteHolders,
   getWorkPosteConfig,
+  loadPosteHolders,
   loadSavedWorkPoste,
+  savePosteHolders,
   saveWorkPoste,
 } from './utils/workPostes';
 import { LoginScreen } from './components/LoginScreen';
@@ -76,6 +80,22 @@ const AppShell: React.FC = () => {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [activePoste, setActivePoste] = useState<WorkPosteId>(() => loadSavedWorkPoste());
   const [posteTasks, setPosteTasks] = useState<WorkPosteTasksMap>(EMPTY_POSTE_TASKS);
+  const [posteHolders, setPosteHolders] = useState<PosteHoldersMap>(() =>
+    getDefaultPosteHolders(),
+  );
+
+  useEffect(() => {
+    if (!company?.id) return;
+    setPosteHolders(loadPosteHolders(company.id, user?.name));
+  }, [company?.id, user?.name]);
+
+  const handleUpdatePosteHolder = (posteId: WorkPosteId, holderName: string) => {
+    setPosteHolders((prev) => {
+      const next = { ...prev, [posteId]: holderName };
+      savePosteHolders(company?.id, next);
+      return next;
+    });
+  };
   const [activeYear, setActiveYear] = useState<string>(() => {
     try {
       return localStorage.getItem('melo_active_year_v1') || '2026';
@@ -159,6 +179,7 @@ const AppShell: React.FC = () => {
         activePoste={activePoste}
         onSelectPoste={handleSelectPoste}
         posteTasks={posteTasks}
+        posteHolders={posteHolders}
         activeYear={activeYear}
         onSelectYear={handleSelectYear}
       />
@@ -169,6 +190,8 @@ const AppShell: React.FC = () => {
           user={user}
           company={company}
           activePoste={activePoste}
+          activePosteHolderName={posteHolders[activePoste]}
+          onUpdatePosteHolder={handleUpdatePosteHolder}
           activePosteTasks={posteTasks[activePoste] || []}
           activeYear={activeYear}
           onLogout={logout}
@@ -193,6 +216,8 @@ const AppShell: React.FC = () => {
               activePoste={activePoste}
               activeYear={activeYear}
               posteTasks={posteTasks}
+              posteHolders={posteHolders}
+              onUpdatePosteHolder={handleUpdatePosteHolder}
               onSelectPoste={handleSelectPoste}
               onNavigate={(mod, sub) => {
                 setActiveModule(mod);
