@@ -10,7 +10,17 @@ import { CessionImmobilisationDto } from './dto/cession-immobilisation.dto';
 import { computeLinearSchedule, getDotationForYear, AmortissementRow } from './depreciation-calculations';
 
 const DOTATION_ACCOUNT_CODE = '681'; // Dotations aux amortissements d'exploitation
-const AMORTISSEMENT_CONTRA_ACCOUNT_CODE = '284'; // Amortissements du matériel (compte de contrepartie)
+
+function resolveAmortissementContraAccount(assetAccountCode?: string): { code: string; label: string } {
+  const code = (assetAccountCode || '').trim();
+  if (code.startsWith('21')) {
+    return { code: '281', label: 'Amortissements des immobilisations incorporelles' };
+  }
+  if (code.startsWith('23')) {
+    return { code: '283', label: 'Amortissements des bâtiments et installations' };
+  }
+  return { code: '284', label: 'Amortissements du matériel' };
+}
 
 export interface ImmobilisationWithSchedule extends ImmobilisationEntity {
   schedule: AmortissementRow[];
@@ -144,6 +154,26 @@ export class ImmobilisationsService {
     const totalDotation = aTraiter.reduce((s, e) => s + (getDotationForYear(this.toSchedule(e), year)?.dotation ?? 0), 0);
     const totalDotationRounded = Math.round(totalDotation * 100) / 100;
 
+    const contraBuckets = new Map<string, { code: string; label: string; amount: number }>();
+    for (const e of aTraiter) {
+      const dotation = getDotationForYear(this.toSchedule(e), year)?.dotation ?? 0;
+      const contra = resolveAmortissementContraAccount(e.accountCode);
+      const current = contraBuckets.get(contra.code) ?? { ...contra, amount: 0 };
+      current.amount += dotation;
+      contraBuckets.set(contra.code, current);
+    }
+
+    const creditLines = Array.from(contraBuckets.values()).map((bucket) => ({
+      accountCode: bucket.code,
+      accountLabel: bucket.label,
+      debit: 0,
+      credit: Math.round(bucket.amount * 100) / 100,
+    }));
+    const creditSum = creditLines.reduce((s, l) => s + l.credit, 0);
+    if (creditLines.length > 0 && Math.abs(creditSum - totalDotationRounded) > 0) {
+      creditLines[0].credit = Math.round((creditLines[0].credit + (totalDotationRounded - creditSum)) * 100) / 100;
+    }
+
     const entry = await this.accountingService.createJournalEntry(companyId, userId, {
       date: `${year}-12-31`,
       journalType: 'OD',
@@ -156,12 +186,7 @@ export class ImmobilisationsService {
           debit: totalDotationRounded,
           credit: 0,
         },
-        {
-          accountCode: AMORTISSEMENT_CONTRA_ACCOUNT_CODE,
-          accountLabel: 'Amortissements du matériel',
-          debit: 0,
-          credit: totalDotationRounded,
-        },
+        ...creditLines,
       ],
     });
 

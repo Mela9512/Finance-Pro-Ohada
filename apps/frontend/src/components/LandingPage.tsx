@@ -528,7 +528,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
                 </div>
                 <h3 className="text-xl font-bold text-slate-900">Trésorerie & Banques</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Suivez vos comptes bancaires (521), caisses (541) et Mobile Money (571), réalisez vos rapprochements et contrôlez vos flux de cash.
+                  Suivez vos comptes bancaires (521), caisses (571) et Mobile Money (552), réalisez vos rapprochements et contrôlez vos flux de cash.
                 </p>
               </div>
               <button onClick={onSignup} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1.5 group-hover:gap-2.5 transition-all pt-2">
@@ -823,7 +823,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignup }) =
             <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 space-y-2">
               <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">Trésorerie Disponible</div>
               <div className="text-2xl font-black text-slate-900 font-mono">15.600.000 FCFA</div>
-              <div className="text-xs text-slate-500">Banques (521) & Caisses (541)</div>
+              <div className="text-xs text-slate-500">Banques (521) & Caisses (571)</div>
             </div>
 
             <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 space-y-2">

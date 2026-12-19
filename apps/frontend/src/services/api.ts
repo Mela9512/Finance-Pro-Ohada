@@ -14,6 +14,39 @@ import {
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
+export type ReportPeriodType =
+  | 'JOURNALIER'
+  | 'HEBDOMADAIRE'
+  | 'MENSUEL'
+  | 'TRIMESTRIEL'
+  | 'SEMESTRIEL'
+  | 'ANNUEL';
+
+export interface ChatAttachmentPayload {
+  name: string;
+  mimeType: string;
+  base64: string;
+}
+
+export interface PeriodicReportResult {
+  title: string;
+  subtitle: string;
+  periodType: ReportPeriodType;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  generatedAt: string;
+  companyName: string;
+  markdown: string;
+}
+
+export interface ExportAiReportPayload {
+  title: string;
+  subtitle?: string;
+  periodLabel?: string;
+  contentMarkdown: string;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -25,7 +58,13 @@ let csrfToken: string | null = null;
 async function ensureCsrfToken(): Promise<string> {
   if (csrfToken) return csrfToken;
   const res = await fetch(`${API_BASE}/auth/csrf-token`, { credentials: 'include' });
+  if (!res.ok) {
+    throw new ApiError(res.status, 'Impossible de récupérer le jeton de sécurité CSRF');
+  }
   const data = await res.json();
+  if (!data?.csrfToken) {
+    throw new ApiError(500, 'Jeton CSRF manquant dans la réponse serveur');
+  }
   csrfToken = data.csrfToken;
   return csrfToken as string;
 }
@@ -34,7 +73,7 @@ function resetCsrfToken() {
   csrfToken = null;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, isCsrfRetry = false, isTransientRetry = false): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) };
 
@@ -47,6 +86,19 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({ message: res.statusText }));
     const message = Array.isArray(body.message) ? body.message.join(', ') : body.message || res.statusText;
+
+    // Si le jeton CSRF en mémoire est obsolète (redémarrage serveur, changement de session), on le renouvelle une fois.
+    if (res.status === 403 && method !== 'GET' && !isCsrfRetry && /csrf/i.test(String(message))) {
+      resetCsrfToken();
+      return request<T>(path, options, true, isTransientRetry);
+    }
+
+    // Reprise silencieuse unique en cas de saturation transitoire de la base de données (503)
+    if (res.status === 503 && !isTransientRetry && /base de données|occupée|temporairement/i.test(String(message))) {
+      await new Promise((r) => setTimeout(r, 600));
+      return request<T>(path, options, isCsrfRetry, true);
+    }
+
     throw new ApiError(res.status, message);
   }
 
@@ -148,6 +200,11 @@ export const api = {
   getEntries: () => request<JournalEntry[]>('/accounting/entries'),
   createEntry: (dto: Omit<JournalEntry, 'id' | 'entryNumber' | 'isValidated' | 'createdAt' | 'createdBy'>) =>
     request<JournalEntry>('/accounting/entries', { method: 'POST', body: JSON.stringify(dto) }),
+  reverseEntry: (id: string, reason?: string) =>
+    request<JournalEntry>(`/accounting/entries/${encodeURIComponent(id)}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
   getGrandLivre: (accountCode?: string) =>
     request<any[]>(`/accounting/grand-livre${accountCode ? `?accountCode=${encodeURIComponent(accountCode)}` : ''}`),
   getBalance: () => request<any[]>('/accounting/balance'),
@@ -157,6 +214,12 @@ export const api = {
     request<{ entryNumber: string }>(
       `/accounting/next-entry-number?journalType=${encodeURIComponent(journalType)}&date=${encodeURIComponent(date)}`
     ),
+  downloadJournalPdf: (journalType: string = 'TOUS') => {
+    const normalized = (journalType || 'TOUS').toUpperCase();
+    const slug = normalized === 'TOUS' ? 'livre-journal-complet' : `journal-${normalized.toLowerCase()}`;
+    const filename = `${slug}-${new Date().toISOString().substring(0, 10)}.pdf`;
+    return downloadFile(`/accounting/journals/pdf?journalType=${encodeURIComponent(normalized)}`, filename);
+  },
 
   getBilan: () => request<FinancialReportBilan>('/reports/bilan'),
   getCompteResultat: () => request<CompteDeResultat>('/reports/compte-resultat'),
@@ -220,8 +283,62 @@ export const api = {
   aiSuggestEntry: (wording: string, amount?: number) =>
     request<any>('/ai/suggest-entry', { method: 'POST', body: JSON.stringify({ wording, amount }) }),
   aiGetAnomalies: () => request<AnomalyReport>('/ai/anomalies'),
-  aiChat: (question: string, currentScreen?: string) =>
-    request<{ answer: string }>('/ai/chat', { method: 'POST', body: JSON.stringify({ question, currentScreen }) }),
+  aiChat: (
+    question: string,
+    currentScreen?: string,
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>,
+    attachment?: ChatAttachmentPayload,
+  ) =>
+    request<{ answer: string }>('/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question, currentScreen, history, attachment }),
+    }),
+  aiGeneratePeriodicReport: (dto: {
+    periodType: ReportPeriodType;
+    referenceDate?: string;
+    focus?: string;
+  }) =>
+    request<PeriodicReportResult>('/ai/periodic-report', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  aiExportReportPdf: async (dto: ExportAiReportPayload, isCsrfRetry = false): Promise<void> => {
+    const token = await ensureCsrfToken();
+    const res = await fetch(`${API_BASE}/ai/export-report/pdf`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': token,
+      },
+      body: JSON.stringify(dto),
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ message: res.statusText }));
+      const message = Array.isArray(body.message) ? body.message.join(', ') : body.message || res.statusText;
+      if (res.status === 403 && !isCsrfRetry && /csrf/i.test(String(message))) {
+        resetCsrfToken();
+        return api.aiExportReportPdf(dto, true);
+      }
+      throw new ApiError(res.status, message);
+    }
+    const blob = await res.blob();
+    const slug =
+      (dto.title || 'rapport-ia')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 50) || 'rapport-ia';
+    const filename = `${slug}-${new Date().toISOString().substring(0, 10)}.pdf`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  },
   aiGetCashflowForecast: () => request<CashflowForecast>('/ai/cashflow-forecast'),
   aiGetClientsRisk: () => request<ClientRiskReport>('/ai/clients-risk'),
   aiGetSuppliersOverdue: () => request<SupplierAlertReport>('/ai/suppliers-overdue'),
@@ -305,9 +422,25 @@ export const api = {
     request<GedDocument[]>(`/documents${category && category !== 'ALL' ? `?category=${category}` : ''}`),
   getDocumentStats: () => request<GedStats>('/documents/stats'),
   getDocumentDownloadUrl: (id: string) => request<{ url: string }>(`/documents/${id}/download-url`),
+  downloadDocument: (id: string, filename: string) =>
+    downloadFile(`/documents/${id}/download`, filename || 'document'),
+  fetchDocumentBlobUrl: async (id: string): Promise<{ blobUrl: string; mimeType: string }> => {
+    const res = await fetch(`${API_BASE}/documents/${id}/view`, { credentials: 'include' });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ message: res.statusText }));
+      const message = Array.isArray(body.message) ? body.message.join(', ') : body.message || res.statusText;
+      throw new ApiError(res.status, message);
+    }
+    const blob = await res.blob();
+    return {
+      blobUrl: URL.createObjectURL(blob),
+      mimeType: blob.type || res.headers.get('Content-Type') || 'application/octet-stream',
+    };
+  },
   uploadDocument: async (
     file: File,
-    opts: { name?: string; category?: DocumentCategory; tags?: string[]; linkedPieceNumber?: string }
+    opts: { name?: string; category?: DocumentCategory; tags?: string[]; linkedPieceNumber?: string },
+    isCsrfRetry = false,
   ): Promise<GedDocument> => {
     const token = await ensureCsrfToken();
     const formData = new FormData();
@@ -326,7 +459,35 @@ export const api = {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({ message: res.statusText }));
-      throw new ApiError(res.status, body.message || res.statusText);
+      const message = Array.isArray(body.message) ? body.message.join(', ') : body.message || res.statusText;
+      if (res.status === 403 && !isCsrfRetry && /csrf/i.test(String(message))) {
+        resetCsrfToken();
+        return api.uploadDocument(file, opts, true);
+      }
+      throw new ApiError(res.status, message);
+    }
+    return res.json();
+  },
+  reuploadDocumentFile: async (id: string, file: File, isCsrfRetry = false): Promise<GedDocument> => {
+    const token = await ensureCsrfToken();
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/documents/${id}/reupload`, {
+      method: 'POST',
+      headers: {
+        'X-CSRF-Token': token,
+      },
+      body: formData,
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ message: res.statusText }));
+      const message = Array.isArray(body.message) ? body.message.join(', ') : body.message || res.statusText;
+      if (res.status === 403 && !isCsrfRetry && /csrf/i.test(String(message))) {
+        resetCsrfToken();
+        return api.reuploadDocumentFile(id, file, true);
+      }
+      throw new ApiError(res.status, message);
     }
     return res.json();
   },

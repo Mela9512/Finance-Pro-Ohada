@@ -8,11 +8,15 @@ import { UserRole } from '@financepro/shared';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ModuleId } from './Sidebar';
+import { WorkPosteId, WorkPosteTask, getWorkPosteConfig } from '../utils/workPostes';
 
 interface NavbarProps {
   currentModule: string;
   user: { name: string; email: string; role: UserRole };
   company: { id?: string; name: string; rccm?: string; nif?: string; currency: string };
+  activePoste?: WorkPosteId;
+  activePosteTasks?: WorkPosteTask[];
+  activeYear?: string;
   onLogout: () => void;
   onNavigate: (module: ModuleId, subTab?: any) => void;
   onRefresh: () => Promise<void> | void;
@@ -113,7 +117,7 @@ const MODULE_SHORTCUTS: SearchEntryItem[] = [
   { id: 'mod-saisie', category: 'MODULES', title: 'Saisie comptable', subtitle: 'Nouvelle écriture débit / crédit', keywords: 'ecriture brouillard piece debit credit', module: 'accounting', subTab: 'saisie' },
   { id: 'mod-journaux', category: 'MODULES', title: 'Journaux comptables', subtitle: 'Ventes, Achats, Banque, Caisse, OD', keywords: 'journal achats ventes banque caisse od salaires', module: 'accounting', subTab: 'journaux' },
   { id: 'mod-plan', category: 'MODULES', title: 'Plan comptable SYSCOHADA', subtitle: 'Comptes classes 1 à 8', keywords: 'ohada classe compte', module: 'accounting', subTab: 'plan' },
-  { id: 'mod-tiers', category: 'MODULES', title: 'Comptes tiers auxiliaires', subtitle: '411 Clients, 401 Fournisseurs, 421 Salariés', keywords: 'auxiliaire tiers 411 401', module: 'accounting', subTab: 'auxiliaires' },
+  { id: 'mod-tiers', category: 'MODULES', title: 'Comptes tiers auxiliaires', subtitle: '411 Clients, 401 Fournisseurs, 421/422 Salariés', keywords: 'auxiliaire tiers 411 401 421 422', module: 'accounting', subTab: 'auxiliaires' },
   { id: 'mod-gl', category: 'MODULES', title: 'Grand livre', subtitle: 'Mouvements détaillés par compte', keywords: 'grand-livre mouvements solde', module: 'accounting', subTab: 'grand-livre' },
   { id: 'mod-balance', category: 'MODULES', title: 'Balance générale', subtitle: 'Soldes débiteurs et créditeurs', keywords: 'balance 6 colonnes', module: 'accounting', subTab: 'balance' },
   { id: 'mod-lettrage', category: 'MODULES', title: 'Lettrage des tiers', subtitle: 'Rapprochement factures / règlements', keywords: 'lettrer pointage', module: 'accounting', subTab: 'lettrage' },
@@ -145,6 +149,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentModule,
   user,
   company,
+  activePoste = 'comptable',
+  activePosteTasks = [],
+  activeYear = '2026',
   onLogout,
   onNavigate,
   onRefresh,
@@ -156,7 +163,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [filterOpen, setFilterOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [posteTasksOpen, setPosteTasksOpen] = useState(false);
   const [activeResultIndex, setActiveResultIndex] = useState(0);
+  const currentPosteConfig = getWorkPosteConfig(activePoste);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshDoneFlash, setRefreshDoneFlash] = useState(false);
@@ -189,6 +198,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         setFilterOpen(false);
         setNotifOpen(false);
         setProfileOpen(false);
+        setPosteTasksOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -595,20 +605,104 @@ export const Navbar: React.FC<NavbarProps> = ({
         boxShadow: '0 1px 8px rgba(107,78,255,0.06)',
       }}
     >
-      {/* Gauche : Titre + fil d'Ariane */}
-      <div className="flex flex-col justify-center min-w-0 shrink">
-        <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
-          {currentModule}
-        </h1>
+      {/* Gauche : Titre + fil d'Ariane + badge Poste actif */}
+      <div className="flex flex-col justify-center min-w-0 shrink relative">
+        <div className="flex items-center gap-2 min-w-0">
+          <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
+            {currentModule}
+          </h1>
+          <button
+            type="button"
+            onClick={() => {
+              setPosteTasksOpen((v) => !v);
+              setSearchOpen(false);
+              setFilterOpen(false);
+              setNotifOpen(false);
+              setProfileOpen(false);
+            }}
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
+            title={`Voir les tâches à traiter pour le poste ${currentPosteConfig.label}`}
+          >
+            <span className="px-1 py-0.2 rounded bg-[#2563EB] text-white text-[9px] font-black tracking-wide">
+              {currentPosteConfig.code}
+            </span>
+            <span>{currentPosteConfig.label}</span>
+            <span className="text-slate-500 font-bold">· {activePosteTasks.length} à traiter</span>
+          </button>
+        </div>
         <div className="text-[11px] font-medium truncate" style={{ color: '#9CA3AF' }}>
           <span style={{ color: '#6B4EFF', fontWeight: 600 }}>{company.name}</span>
-          {' · '}Norme SYSCOHADA Révisé
+          {' · '}Exercice {activeYear} · Norme SYSCOHADA Révisé
           {company.currency && (
             <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: '#F3F0FF', color: '#6B4EFF' }}>
               {company.currency}
             </span>
           )}
         </div>
+
+        {/* Popover tâches « à traiter » du poste actif */}
+        {posteTasksOpen && (
+          <div className="absolute top-full left-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden z-50">
+            <div className="px-4 py-3 bg-[#F8FAFF] border-b border-slate-100 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-[#1E1060] flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#2563EB] text-white text-[9px] font-black">
+                    {currentPosteConfig.code}
+                  </span>
+                  <span>À traiter — {currentPosteConfig.label}</span>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{currentPosteConfig.shortDesc}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPosteTasksOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+              {activePosteTasks.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs text-emerald-700 font-semibold">
+                  Aucune tâche urgente à traiter sur ce poste.
+                </div>
+              ) : (
+                activePosteTasks.map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => {
+                      setPosteTasksOpen(false);
+                      onNavigate(task.module, task.subTab);
+                    }}
+                    className="w-full text-left px-4 py-3 hover:bg-[#F8F7FF] transition-colors flex items-start justify-between gap-2.5 group"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                          task.severity === 'critical'
+                            ? 'bg-rose-500'
+                            : task.severity === 'warning'
+                              ? 'bg-amber-500'
+                              : 'bg-blue-500'
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800 group-hover:text-[#2563EB] leading-snug">
+                          {task.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          {task.detail}
+                        </div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#2563EB] shrink-0 mt-1" />
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Centre : Barre de recherche universelle élargie + Filtre */}

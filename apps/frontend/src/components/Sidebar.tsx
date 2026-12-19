@@ -1,15 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, BookOpenCheck, Wallet, Users, Truck,
   FileSpreadsheet, BarChart3, Settings, ShieldCheck, Target,
   Bot, ChevronRight, Landmark, FileClock, Building2, Package,
   Users2, FolderOpen, Bell, ChevronDown, Calendar, RefreshCw,
-  TrendingUp, ChevronLeft, Menu, Lock, Sparkles, Trash2, Plus, X, AlertTriangle, Loader2
+  TrendingUp, ChevronLeft, Menu, Lock, Sparkles, Trash2, Plus, X, AlertTriangle, Loader2, Briefcase, ShoppingCart
 } from 'lucide-react';
 import { Company, UserRole } from '@financepro/shared';
 import { useAuth } from '../context/AuthContext';
+import {
+  WORK_POSTES,
+  WorkPosteId,
+  WorkPosteTasksMap,
+  getWorkPosteConfig,
+} from '../utils/workPostes';
 
 export type ModuleId =
+  | 'workspace'
   | 'dashboard'
   | 'accounting'
   | 'treasury'
@@ -36,25 +43,49 @@ interface SidebarProps {
   activeSubTab?: any;
   onSelectModule: (module: ModuleId, subTab?: any) => void;
   userRole: UserRole;
+  activePoste: WorkPosteId;
+  onSelectPoste: (poste: WorkPosteId) => void;
+  posteTasks: WorkPosteTasksMap;
+  activeYear: string;
+  onSelectYear: (year: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeModule,
   activeSubTab,
   onSelectModule,
-  userRole
+  userRole,
+  activePoste,
+  onSelectPoste,
+  posteTasks,
+  activeYear,
+  onSelectYear,
 }) => {
   // Toggle states
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [companyDropdownOpen, setCompanyDropdownOpen] = useState(false);
+  const [posteDropdownOpen, setPosteDropdownOpen] = useState(false);
   const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [comptaMenuExpanded, setComptaMenuExpanded] = useState(false);
 
+  const posteDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (posteDropdownRef.current && !posteDropdownRef.current.contains(e.target as Node)) {
+        setPosteDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const currentPosteConfig = getWorkPosteConfig(activePoste);
+
   const { company, companies, switchCompany, createCompany, removeCompany } = useAuth();
 
   // Selector states
-  const [currentYear, setCurrentYear] = useState('2026');
   const years = ['2026', '2025', '2024'];
   const [isSwitchingCompany, setIsSwitchingCompany] = useState(false);
   const [companyActionError, setCompanyActionError] = useState<string | null>(null);
@@ -117,12 +148,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
-  const notifications = [
-    { text: '3 alertes critiques', type: 'error' },
-    { text: '5 tâches à effectuer', type: 'warning' },
-    { text: '2 échéances fiscales', type: 'info' },
-    { text: '4 anomalies comptables', type: 'error' }
-  ];
+  // Alertes réelles agrégées depuis les données en direct des 5 postes (zéro donnée fictive)
+  const liveAlerts = (() => {
+    const seen = new Set<string>();
+    const list: Array<{ id: string; text: string; type: 'error' | 'warning' | 'info'; module: ModuleId; subTab?: any }> = [];
+    const allTasks = [
+      ...(posteTasks[activePoste] || []),
+      ...Object.values(posteTasks).flat(),
+    ];
+    for (const t of allTasks) {
+      if (seen.has(t.title)) continue;
+      seen.add(t.title);
+      list.push({
+        id: t.id,
+        text: t.title,
+        type: t.severity === 'critical' ? 'error' : t.severity === 'warning' ? 'warning' : 'info',
+        module: t.module,
+        subTab: t.subTab,
+      });
+      if (list.length >= 6) break;
+    }
+    return list;
+  })();
+
+  const clientAlertsCount = Object.values(posteTasks).flat().filter((t) => t.module === 'clients').length;
+  const supplierAlertsCount = Object.values(posteTasks).flat().filter((t) => t.module === 'suppliers').length;
+  const fiscalAlertsCount = (posteTasks.fiscaliste || []).filter((t) => t.severity !== 'info').length;
+  const aiAlertsCount = Object.values(posteTasks).flat().filter((t) => t.severity === 'critical').length;
 
   // Define sidebar menu categories and items based on the requested architecture
   const menuCategories = [
@@ -132,6 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'dashboard' as ModuleId, label: 'Tableau de bord', icon: LayoutDashboard },
         { id: 'financial-analysis' as ModuleId, label: 'Analyse financière', icon: BarChart3 },
         { id: 'budget' as ModuleId, label: 'Budgets & Prévisions', icon: Target },
+        { id: 'business-plan' as ModuleId, label: 'Business Plan', icon: Briefcase },
       ]
     },
     {
@@ -175,7 +228,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       label: 'FISCALITÉ',
       items: [
-        { id: 'fiscalite' as ModuleId, label: 'Déclarations', icon: FileClock, subTab: 1, badge: '!', badgeVariant: 'red' },
+        {
+          id: 'fiscalite' as ModuleId,
+          label: 'Déclarations',
+          icon: FileClock,
+          subTab: 1,
+          ...(fiscalAlertsCount > 0 ? { badge: String(fiscalAlertsCount), badgeVariant: 'red' } : {}),
+        },
         { id: 'fiscalite' as ModuleId, label: 'TVA', icon: FileSpreadsheet, subTab: 3 },
         { id: 'fiscalite' as ModuleId, label: 'Calendrier fiscal', icon: Calendar, subTab: 10 },
       ]
@@ -183,8 +242,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       label: 'GESTION',
       items: [
-        { id: 'clients' as ModuleId, label: 'Clients & Créances', icon: Users, badge: '3', badgeVariant: 'orange' },
-        { id: 'suppliers' as ModuleId, label: 'Fournisseurs & Dettes', icon: Truck, badge: '2', badgeVariant: 'purple' },
+        {
+          id: 'clients' as ModuleId,
+          label: 'Clients & Créances',
+          icon: Users,
+          ...(clientAlertsCount > 0 ? { badge: String(clientAlertsCount), badgeVariant: 'orange' } : {}),
+        },
+        {
+          id: 'suppliers' as ModuleId,
+          label: 'Fournisseurs & Dettes',
+          icon: Truck,
+          ...(supplierAlertsCount > 0 ? { badge: String(supplierAlertsCount), badgeVariant: 'purple' } : {}),
+        },
+        { id: 'commandes' as ModuleId, label: 'Commandes & Livraisons', icon: ShoppingCart },
         { id: 'invoicing' as ModuleId, label: 'Facturation', icon: FileSpreadsheet },
         { id: 'stocks' as ModuleId, label: 'Stocks', icon: Package },
         { id: 'immobilisations' as ModuleId, label: 'Immobilisations', icon: Building2 },
@@ -200,7 +270,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       label: 'INTELLIGENCE',
       items: [
-        { id: 'ai' as ModuleId, label: 'MELO COMPTA Intelligence', icon: Bot, badge: '5', badgeVariant: 'purple' },
+        {
+          id: 'ai' as ModuleId,
+          label: 'MELO COMPTA Intelligence',
+          icon: Bot,
+          ...(aiAlertsCount > 0 ? { badge: String(aiAlertsCount), badgeVariant: 'purple' } : {}),
+        },
       ]
     },
     {
@@ -219,6 +294,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       { id: 'auth' as ModuleId, label: 'Sécurité', icon: ShieldCheck }
     ]
   };
+
+  // Réordonner dynamiquement les catégories selon le poste sélectionné (« Je travaille comme »)
+  const orderedMenuCategories = [...menuCategories].sort((a, b) => {
+    const idxA = currentPosteConfig.categoryOrder.indexOf(a.label);
+    const idxB = currentPosteConfig.categoryOrder.indexOf(b.label);
+    return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+  });
 
   // Filter items based on user role
   const filterByRole = (items: any[]) => {
@@ -278,6 +360,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               onClick={() => {
                 setCompanyDropdownOpen(!companyDropdownOpen);
+                setPosteDropdownOpen(false);
                 setYearDropdownOpen(false);
               }}
               disabled={isSwitchingCompany}
@@ -334,19 +417,160 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </div>
         )}
+
+        {/* ── Sélecteur de Poste Métier (« JE TRAVAILLE COMME ») ── */}
+        <div ref={posteDropdownRef} className="relative">
+          {isCollapsed ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPosteDropdownOpen((v) => !v);
+                setCompanyDropdownOpen(false);
+                setYearDropdownOpen(false);
+              }}
+              title={`Je travaille comme : ${currentPosteConfig.label}`}
+              className="w-full flex items-center justify-center py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-white font-black text-[11px] tracking-wider transition-all relative"
+            >
+              <span>{currentPosteConfig.code}</span>
+              {(posteTasks[activePoste]?.length || 0) > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-blue-500 text-white text-[9px] font-extrabold flex items-center justify-center shadow">
+                  {posteTasks[activePoste].length}
+                </span>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setPosteDropdownOpen((v) => !v);
+                setCompanyDropdownOpen(false);
+                setYearDropdownOpen(false);
+              }}
+              className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-2xl text-left transition-all border border-white/10 hover:border-white/20"
+              style={{
+                background: posteDropdownOpen
+                  ? 'rgba(59, 130, 246, 0.22)'
+                  : 'rgba(255, 255, 255, 0.08)',
+              }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/10 flex items-center justify-center shrink-0 shadow-inner">
+                  <span className="font-black text-white text-[11px] tracking-wider">
+                    {currentPosteConfig.code}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400 leading-none">
+                    JE TRAVAILLE COMME
+                  </div>
+                  <div className="text-[13px] font-extrabold text-white truncate mt-1 leading-tight">
+                    {currentPosteConfig.label}
+                  </div>
+                </div>
+              </div>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-300 shrink-0 transition-transform duration-200 ${
+                  posteDropdownOpen ? 'rotate-180 text-white' : ''
+                }`}
+              />
+            </button>
+          )}
+
+          {/* Popover Blanc « CHANGER DE POSTE » fidèle au design */}
+          {posteDropdownOpen && (
+            <div
+              className={`absolute ${
+                isCollapsed ? 'left-full top-0 ml-3 w-64' : 'top-full left-0 right-0 mt-2'
+              } bg-white rounded-2xl shadow-2xl border border-slate-200/90 p-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150`}
+            >
+              <div className="px-3 pt-1.5 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                CHANGER DE POSTE
+              </div>
+              <div className="space-y-0.5 max-h-72 overflow-y-auto pr-0.5">
+                {WORK_POSTES.map((poste) => {
+                  const isActive = poste.id === activePoste;
+                  const count = posteTasks[poste.id]?.length || 0;
+                  return (
+                    <button
+                      key={poste.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectPoste(poste.id);
+                        setPosteDropdownOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left transition-all ${
+                        isActive
+                          ? 'bg-[#EEF4FF] text-[#2563EB]'
+                          : 'text-slate-800 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className={`text-[13px] truncate ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+                        {poste.label}
+                      </span>
+                      <span
+                        className={`text-[11px] whitespace-nowrap tabular-nums ${
+                          isActive
+                            ? 'font-bold text-slate-600'
+                            : 'font-medium text-slate-400'
+                        }`}
+                      >
+                        {count} à traiter
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Navigation Groups */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
-        {menuCategories.map((cat) => {
+        {/* Raccourci Écran dédié « Ma Journée » du poste actif */}
+        <div>
+          <button
+            type="button"
+            onClick={() => onSelectModule('workspace')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all group relative ${
+              activeModule === 'workspace'
+                ? 'bg-blue-600/35 text-white shadow-[inset_0_0_0_1.5px_rgba(96,165,250,0.45)]'
+                : 'bg-white/[0.04] text-slate-200 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Sparkles className={`w-4 h-4 shrink-0 ${activeModule === 'workspace' ? 'text-blue-300' : 'text-blue-400'}`} />
+              {!isCollapsed && <span className="truncate">Ma Journée ({currentPosteConfig.code})</span>}
+            </div>
+            {!isCollapsed && (posteTasks[activePoste]?.length || 0) > 0 && (
+              <span className="bg-blue-500 text-white font-extrabold px-1.5 py-0.5 rounded-full text-[9px] min-w-[18px] text-center">
+                {posteTasks[activePoste].length}
+              </span>
+            )}
+            {isCollapsed && (
+              <div className="absolute left-16 bg-slate-900 border border-white/15 text-white text-[11px] rounded-lg px-2.5 py-1.5 shadow-xl hidden group-hover:block whitespace-nowrap z-40">
+                Ma Journée — {currentPosteConfig.label} ({posteTasks[activePoste]?.length || 0} à traiter)
+              </div>
+            )}
+          </button>
+        </div>
+
+        {orderedMenuCategories.map((cat, catIdx) => {
           const visibleItems = filterByRole(cat.items);
           if (visibleItems.length === 0) return null;
 
           return (
             <div key={cat.label} className="space-y-1">
               {!isCollapsed && (
-                <div className="text-[9px] font-extrabold tracking-widest text-slate-500 px-3 mb-1">
-                  {cat.label}
+                <div className="flex items-center justify-between px-3 mb-1">
+                  <span className={`text-[9px] font-extrabold tracking-widest ${catIdx === 0 ? 'text-blue-400' : 'text-slate-500'}`}>
+                    {cat.label}
+                  </span>
+                  {catIdx === 0 && (
+                    <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-400/20">
+                      {currentPosteConfig.code}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -483,7 +707,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </nav>
 
-      {/* Notifications Popover Trigger & Badges */}
+      {/* Notifications Popover Trigger & Badges (temps réel) */}
       <div className="px-3 py-1 relative">
         <button
           onClick={() => setNotificationsOpen(!notificationsOpen)}
@@ -493,40 +717,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <div className="flex items-center gap-3">
             <Bell className="w-4 h-4 text-amber-500 shrink-0" />
-            {!isCollapsed && <span>Notifications</span>}
+            {!isCollapsed && <span>Alertes &amp; Tâches</span>}
           </div>
-          <span className="bg-red-500 text-white font-bold px-1.5 py-0.5 rounded-full text-[9px] min-w-[16px] text-center">
-            5
-          </span>
+          {liveAlerts.length > 0 && (
+            <span className="bg-red-500 text-white font-bold px-1.5 py-0.5 rounded-full text-[9px] min-w-[16px] text-center">
+              {liveAlerts.length}
+            </span>
+          )}
         </button>
 
         {/* Notifications Panel */}
         {notificationsOpen && (
           <div
-            className={`absolute bottom-full left-4 bg-[#120C35] border border-white/10 rounded-2xl shadow-2xl p-4 w-64 z-35 space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-150`}
+            className="absolute bottom-full left-4 bg-[#120C35] border border-white/10 rounded-2xl shadow-2xl p-4 w-72 z-35 space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
           >
             <div className="flex items-center justify-between pb-2 border-b border-white/5">
-              <span className="font-extrabold text-white text-xs">🔔 Centre d'Alertes</span>
-              <span className="text-[9px] text-slate-400 uppercase font-bold bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full">5 actives</span>
+              <span className="font-extrabold text-white text-xs">Centre d'Alertes</span>
+              <span className="text-[9px] uppercase font-bold bg-red-500/20 text-red-300 px-2 py-0.5 rounded-full">
+                {liveAlerts.length} active{liveAlerts.length > 1 ? 's' : ''}
+              </span>
             </div>
-            <div className="space-y-2">
-              {notifications.map((n, idx) => (
-                <div key={idx} className="flex gap-2 text-[11px] text-slate-300 leading-snug">
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${
-                    n.type === 'error' ? 'bg-red-500' : n.type === 'warning' ? 'bg-amber-500' : 'bg-blue-400'
-                  }`} />
-                  <span>{n.text}</span>
-                </div>
-              ))}
-            </div>
+            {liveAlerts.length === 0 ? (
+              <div className="text-[11px] text-emerald-300 font-medium py-1">
+                Aucune alerte active pour le moment.
+              </div>
+            ) : (
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                {liveAlerts.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      onSelectModule(n.module, n.subTab);
+                    }}
+                    className="w-full text-left flex gap-2 text-[11px] text-slate-300 hover:text-white hover:bg-white/5 px-2 py-1.5 rounded-lg leading-snug transition-colors"
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${
+                      n.type === 'error' ? 'bg-red-500' : n.type === 'warning' ? 'bg-amber-500' : 'bg-blue-400'
+                    }`} />
+                    <span className="flex-1">{n.text}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Footer Exercice Selector */}
+      {/* Footer Exercice Selector (connecté à l'état global) */}
       <div className="p-4 border-t border-white/5">
         {isCollapsed ? (
-          <div className="flex justify-center text-slate-500">
+          <div className="flex justify-center text-slate-500" title={`Exercice actif : ${activeYear}`}>
             <Lock className="w-4 h-4 text-emerald-400" />
           </div>
         ) : (
@@ -535,16 +777,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClick={() => {
                 setYearDropdownOpen(!yearDropdownOpen);
                 setCompanyDropdownOpen(false);
+                setPosteDropdownOpen(false);
               }}
               className="w-full rounded-xl p-3 text-center bg-white/5 hover:bg-white/10 text-white border border-white/5 transition-all cursor-pointer block"
             >
               <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold">
-                <span>EXERCICE ACTIF : {currentYear}</span>
+                <span>EXERCICE ACTIF : {activeYear}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-[10px] text-slate-400 font-semibold mt-0.5 flex items-center justify-center gap-1">
-                <span>Ouvert</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span>{company?.isExerciceClosed ? 'Clôturé' : 'Ouvert'}</span>
+                <span className={`w-1.5 h-1.5 rounded-full ${company?.isExerciceClosed ? 'bg-amber-400' : 'bg-emerald-400'}`} />
                 <span className="mx-1">•</span>
                 <span>Clôture 31/12</span>
               </div>
@@ -556,11 +799,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     key={y}
                     onClick={() => {
-                      setCurrentYear(y);
+                      onSelectYear(y);
                       setYearDropdownOpen(false);
                     }}
                     className={`w-full text-center px-3 py-2 rounded-lg text-xs hover:bg-white/10 transition-colors ${
-                      currentYear === y ? 'text-violet-400 font-bold bg-white/5' : 'text-slate-300'
+                      activeYear === y ? 'text-violet-400 font-bold bg-white/5' : 'text-slate-300'
                     }`}
                   >
                     Exercice {y}

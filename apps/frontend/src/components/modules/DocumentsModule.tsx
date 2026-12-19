@@ -3,7 +3,7 @@ import {
   FolderOpen, Upload, Search, Download, Trash2, FileText, File,
   FileSpreadsheet, Image, Archive, Eye, Link, Tag, Calendar,
   CheckCircle2, AlertTriangle, RefreshCw, X, Plus, ShieldCheck,
-  BarChart2, HardDrive, Filter
+  BarChart2, HardDrive, Filter, ExternalLink, ZoomIn, ZoomOut
 } from 'lucide-react';
 import { GedDocument, DocumentCategory, GedStats } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
@@ -261,26 +261,270 @@ const UploadModal: React.FC<UploadModalProps> = ({ onClose, onSuccess }) => {
   );
 };
 
+// ─── Preview Modal ────────────────────────────────────────────────────────────
+
+interface PreviewModalProps {
+  doc: GedDocument;
+  onClose: () => void;
+  onDownload: (doc: GedDocument) => void;
+  onReuploadSuccess: (updated: GedDocument) => void;
+}
+
+const PreviewModal: React.FC<PreviewModalProps> = ({ doc, onClose, onDownload, onReuploadSuccess }) => {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [resolvedMime, setResolvedMime] = useState<string>(doc.mimeType || '');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const [reuploading, setReuploading] = useState(false);
+  const reuploadRef = useRef<HTMLInputElement>(null);
+  const cat = getCategoryConfig(doc.category);
+
+  const loadPreview = async () => {
+    setLoading(true);
+    setError(null);
+    if (doc.hasFile === false) {
+      setLoading(false);
+      setError("Le contenu binaire de cette ancienne pièce n'était pas stocké avant la mise à jour GED. Rattachez le fichier d'origine ci-dessous pour la consulter et la télécharger.");
+      return;
+    }
+    try {
+      const { blobUrl: url, mimeType } = await api.fetchDocumentBlobUrl(doc.id);
+      setBlobUrl(url);
+      setResolvedMime(mimeType || doc.mimeType || '');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Impossible de charger l'aperçu de cette pièce.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPreview();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [doc.id, doc.hasFile]);
+
+  useEffect(() => {
+    return () => {
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    };
+  }, [blobUrl]);
+
+  const handleReupload = async (file: File) => {
+    setReuploading(true);
+    setError(null);
+    try {
+      const updated = await api.reuploadDocumentFile(doc.id, file);
+      onReuploadSuccess(updated);
+      const { blobUrl: url, mimeType } = await api.fetchDocumentBlobUrl(updated.id);
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      setBlobUrl(url);
+      setResolvedMime(mimeType || updated.mimeType || '');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erreur lors du rattachement du fichier.');
+    } finally {
+      setReuploading(false);
+    }
+  };
+
+  const isImage = resolvedMime.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(doc.originalName || '');
+  const isPdf = resolvedMime.includes('pdf') || /\.pdf$/i.test(doc.originalName || '');
+
+  return (
+    <div
+      className="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-6 py-4 bg-white border-b border-slate-100 flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-xl ${cat.bg} flex items-center justify-center text-lg flex-shrink-0`}>
+              {cat.icon}
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-extrabold text-slate-900 truncate">{doc.name}</h2>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${cat.bg} ${cat.color}`}>
+                  {cat.label}
+                </span>
+                {doc.linkedPieceNumber && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-mono text-[10px] font-bold">
+                    <Link className="w-3 h-3" />
+                    {doc.linkedPieceNumber}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                {doc.originalName} · {formatSize(Number(doc.size))} ·{' '}
+                {new Date(doc.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                {doc.sha256 ? ` · SHA-256 ${doc.sha256.substring(0, 12)}…` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {blobUrl && isImage && (
+              <button
+                type="button"
+                onClick={() => setZoomed(z => !z)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+                title={zoomed ? 'Taille normale' : 'Agrandir'}
+              >
+                {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+                {zoomed ? 'Réduire' : 'Zoom'}
+              </button>
+            )}
+            {blobUrl && (
+              <a
+                href={blobUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Nouvel onglet
+              </a>
+            )}
+            {blobUrl && (
+              <button
+                type="button"
+                onClick={() => onDownload(doc)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-sm transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Télécharger
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"
+              title="Fermer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body Viewer */}
+        <div className="flex-1 overflow-auto bg-slate-100/90 p-4 flex items-center justify-center min-h-[460px]">
+          <input
+            ref={reuploadRef}
+            type="file"
+            className="hidden"
+            accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.csv,.zip,.doc,.docx"
+            onChange={e => {
+              const f = e.target.files?.[0];
+              if (f) handleReupload(f);
+              e.target.value = '';
+            }}
+          />
+
+          {loading ? (
+            <div className="text-center py-12">
+              <RefreshCw className="w-8 h-8 text-violet-500 animate-spin mx-auto mb-3" />
+              <p className="text-xs font-semibold text-slate-500">Chargement de la pièce justificative…</p>
+            </div>
+          ) : error ? (
+            <div className="max-w-md w-full bg-white rounded-2xl border border-amber-200 p-6 text-center space-y-4 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">Fichier non disponible en stockage</h3>
+                <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{error}</p>
+              </div>
+              <button
+                type="button"
+                disabled={reuploading}
+                onClick={() => reuploadRef.current?.click()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-sm transition-colors disabled:opacity-50"
+              >
+                {reuploading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                {reuploading ? 'Rattachement en cours…' : 'Rattacher le fichier à cette pièce'}
+              </button>
+            </div>
+          ) : blobUrl && isImage ? (
+            <div className={`flex items-center justify-center ${zoomed ? 'w-full' : 'max-h-[72vh]'}`}>
+              <img
+                src={blobUrl}
+                alt={doc.name}
+                onClick={() => setZoomed(z => !z)}
+                className={`rounded-xl shadow-lg bg-white transition-all cursor-zoom-in ${
+                  zoomed ? 'w-full h-auto cursor-zoom-out' : 'max-h-[70vh] max-w-full object-contain'
+                }`}
+              />
+            </div>
+          ) : blobUrl && isPdf ? (
+            <iframe
+              src={blobUrl}
+              title={doc.name}
+              className="w-full h-[72vh] rounded-xl border border-slate-200 bg-white shadow-sm"
+            />
+          ) : (
+            <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-4 shadow-sm">
+              <div className="flex justify-center">{getMimeIcon(resolvedMime)}</div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">{doc.originalName}</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  L'aperçu intégré n'est pas disponible pour ce type de fichier ({resolvedMime || 'binaire'}). Vous pouvez le télécharger directement.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onDownload(doc)}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-sm transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                Télécharger ({formatSize(Number(doc.size))})
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // ─── Document Card ────────────────────────────────────────────────────────────
 
 interface DocCardProps {
   doc: GedDocument;
+  onView: (doc: GedDocument) => void;
   onDownload: (doc: GedDocument) => void;
   onDelete: (doc: GedDocument) => void;
 }
 
-const DocCard: React.FC<DocCardProps> = ({ doc, onDownload, onDelete }) => {
+const DocCard: React.FC<DocCardProps> = ({ doc, onView, onDownload, onDelete }) => {
   const cat = getCategoryConfig(doc.category);
+  const missingFile = doc.hasFile === false;
 
   return (
-    <div className="group bg-white border border-slate-100 rounded-2xl p-4 hover:shadow-md hover:border-violet-200 transition-all duration-200 flex flex-col gap-3">
-      {/* Icon + Name */}
-      <div className="flex items-start gap-3">
-        <div className={`w-12 h-12 rounded-xl ${cat.bg} flex items-center justify-center flex-shrink-0 text-xl`}>
+    <div className="group bg-white border border-slate-200/80 rounded-2xl p-4 hover:shadow-md hover:border-violet-300 transition-all duration-200 flex flex-col gap-3">
+      {/* Icon + Name (clickable to preview) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onView(doc)}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onView(doc); } }}
+        className="flex items-start gap-3 cursor-pointer"
+        title="Cliquer pour ouvrir l'aperçu"
+      >
+        <div className={`w-11 h-11 rounded-xl ${cat.bg} flex items-center justify-center flex-shrink-0 text-lg group-hover:scale-105 transition-transform`}>
           {cat.icon}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-slate-800 truncate" title={doc.name}>{doc.name}</p>
+          <p className="text-sm font-bold text-slate-800 group-hover:text-violet-700 truncate transition-colors" title={doc.name}>{doc.name}</p>
           <p className="text-xs text-slate-400 truncate">{doc.originalName}</p>
         </div>
       </div>
@@ -290,14 +534,22 @@ const DocCard: React.FC<DocCardProps> = ({ doc, onDownload, onDelete }) => {
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${cat.bg} ${cat.color}`}>
           {cat.label}
         </span>
-        <span className="text-[10px] text-slate-400">{formatSize(Number(doc.size))}</span>
+        <span className="text-[10px] text-slate-400 font-medium">{formatSize(Number(doc.size))}</span>
       </div>
 
       {/* Linked piece */}
       {doc.linkedPieceNumber && (
-        <div className="flex items-center gap-1.5 px-2 py-1 bg-indigo-50 rounded-lg">
-          <Link className="w-3 h-3 text-indigo-500" />
-          <span className="text-[10px] font-bold text-indigo-600 font-mono">{doc.linkedPieceNumber}</span>
+        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-indigo-50 rounded-lg border border-indigo-100">
+          <Link className="w-3 h-3 text-indigo-500 flex-shrink-0" />
+          <span className="text-[10px] font-bold text-indigo-700 font-mono truncate">{doc.linkedPieceNumber}</span>
+        </div>
+      )}
+
+      {/* Legacy missing binary indicator */}
+      {missingFile && (
+        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 border border-amber-200/80 rounded-lg text-[10px] font-semibold text-amber-800">
+          <AlertTriangle className="w-3 h-3 text-amber-600 flex-shrink-0" />
+          <span>Fichier à rattacher</span>
         </div>
       )}
 
@@ -313,28 +565,41 @@ const DocCard: React.FC<DocCardProps> = ({ doc, onDownload, onDelete }) => {
       {/* SHA256 fingerprint */}
       {doc.sha256 && (
         <div className="flex items-center gap-1.5 text-[9px] text-emerald-600">
-          <ShieldCheck className="w-3 h-3" />
+          <ShieldCheck className="w-3 h-3 flex-shrink-0" />
           <span className="font-mono truncate">{doc.sha256.substring(0, 16)}…</span>
         </div>
       )}
 
       {/* Date */}
-      <div className="flex items-center gap-1 text-[10px] text-slate-400">
+      <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-auto">
         <Calendar className="w-3 h-3" />
         {new Date(doc.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
       </div>
 
-      {/* Actions */}
-      <div className="flex gap-2 pt-1 border-t border-slate-50">
+      {/* Actions : Voir + Télécharger + Supprimer */}
+      <div className="flex gap-1.5 pt-2 border-t border-slate-100">
         <button
-          onClick={() => onDownload(doc)}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-50 text-violet-700 font-bold text-xs hover:bg-violet-100 transition-colors"
+          type="button"
+          onClick={() => onView(doc)}
+          className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs hover:bg-violet-600 hover:text-white transition-colors"
+          title={missingFile ? 'Rattacher le fichier' : 'Voir la pièce'}
         >
-          <Download className="w-3.5 h-3.5" /> Télécharger
+          {missingFile ? <Upload className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          {missingFile ? 'Rattacher' : 'Voir'}
         </button>
         <button
+          type="button"
+          onClick={() => (missingFile ? onView(doc) : onDownload(doc))}
+          className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-violet-50 text-violet-700 font-bold text-xs hover:bg-violet-100 transition-colors"
+          title="Télécharger la pièce"
+        >
+          <Download className="w-3.5 h-3.5" />
+          Télécharger
+        </button>
+        <button
+          type="button"
           onClick={() => onDelete(doc)}
-          className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs hover:bg-rose-100 transition-colors"
+          className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs hover:bg-rose-100 transition-colors"
           title="Supprimer"
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -353,6 +618,7 @@ const DocumentsModule: React.FC = () => {
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<GedDocument | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -386,21 +652,28 @@ const DocumentsModule: React.FC = () => {
   }, [errorMessage]);
 
   const handleDownload = async (doc: GedDocument) => {
+    setErrorMessage(null);
     try {
-      const { url } = await api.getDocumentDownloadUrl(doc.id);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = doc.originalName;
-      link.target = '_blank';
-      link.click();
-    } catch {
-      // Fallback: open storageUrl if available
+      await api.downloadDocument(doc.id, doc.originalName || doc.name);
+      setSuccessMessage(`Téléchargement de « ${doc.originalName || doc.name} » démarré.`);
+    } catch (err) {
       if (doc.storageUrl) {
         window.open(doc.storageUrl, '_blank');
       } else {
-        setErrorMessage('Le lien de téléchargement est temporairement indisponible.');
+        setErrorMessage(
+          err instanceof ApiError
+            ? err.message
+            : 'Le téléchargement est indisponible pour ce document.',
+        );
       }
     }
+  };
+
+  const handleReuploadSuccess = (updated: GedDocument) => {
+    setDocuments(prev => prev.map(d => (d.id === updated.id ? updated : d)));
+    setPreviewDoc(updated);
+    setSuccessMessage(`Fichier rattaché avec succès à « ${updated.name} » !`);
+    api.getDocumentStats().then(setStats).catch(() => {});
   };
 
   const handleDelete = async (doc: GedDocument) => {
@@ -598,6 +871,7 @@ const DocumentsModule: React.FC = () => {
                 <div key={doc.id} className={`transition-opacity ${deletingId === doc.id ? 'opacity-40 pointer-events-none' : ''}`}>
                   <DocCard
                     doc={doc}
+                    onView={setPreviewDoc}
                     onDownload={handleDownload}
                     onDelete={handleDelete}
                   />
@@ -613,6 +887,16 @@ const DocumentsModule: React.FC = () => {
         <UploadModal
           onClose={() => setShowUploadModal(false)}
           onSuccess={handleUploadSuccess}
+        />
+      )}
+
+      {/* Preview Modal */}
+      {previewDoc && (
+        <PreviewModal
+          doc={previewDoc}
+          onClose={() => setPreviewDoc(null)}
+          onDownload={handleDownload}
+          onReuploadSuccess={handleReuploadSuccess}
         />
       )}
     </div>

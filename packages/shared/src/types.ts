@@ -204,7 +204,7 @@ export interface Invoice {
 
 export interface TreasuryAccount {
   id: string;
-  code: string; // Ex: 521001 ou 541001
+  code: string; // Ex: 521001, 571001 ou 552001
   name: string; // Ex: BGFI Bank, Ecobank, Caisse Principale, Orange Money
   type: 'BANQUE' | 'CAISSE' | 'MOBILE_MONEY';
   accountNumber?: string;
@@ -1048,6 +1048,7 @@ export interface GedDocument {
   linkedPieceNumber?: string;
   linkedEntryId?: string;
   sha256?: string;
+  hasFile?: boolean;
   isDeleted: boolean;
   createdAt: string;
 }

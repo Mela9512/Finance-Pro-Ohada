@@ -6,7 +6,8 @@ import {
   Sparkles, Target, Globe, Settings, Eye, EyeOff, CheckCircle2,
   Calendar, ShieldCheck, DollarSign, Layers, PieChart, Info,
   Sun, Cloud, CloudRain, HelpCircle, Building2, Wallet, CheckSquare,
-  CheckCircle, AlertCircle, XCircle, Briefcase, Brain
+  CheckCircle, AlertCircle, XCircle, Briefcase, Brain,
+  ChevronRight, Printer, X, ExternalLink, Scale
 } from 'lucide-react';
 import {
   DashboardMetrics, DashboardAlert, DashboardForecast, ScoreDetaille,
@@ -1331,6 +1332,10 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
 
   // States UI
   const [activeTab, setActiveTab] = useState<'ecritures' | 'factures'>('ecritures');
+  const [selectedActivityEntry, setSelectedActivityEntry] = useState<any | null>(null);
+  const [selectedActivityInvoice, setSelectedActivityInvoice] = useState<any | null>(null);
+  const [activityDownloadLoading, setActivityDownloadLoading] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
   const [activeGraphTab, setActiveGraphTab] = useState<'ca' | 'flux' | 'resultat' | 'bfr' | 'charges' | 'produits' | 'agee'>('ca');
   const [showN1Comparison, setShowN1Comparison] = useState(false);
   const [showCustomizer, setShowCustomizer] = useState(false);
@@ -1362,6 +1367,115 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
 
   const toggleWidget = (key: string) => {
     setVisibleWidgets((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleOpenEntryInAccounting = (entry: any) => {
+    try {
+      sessionStorage.setItem(
+        'financepro_accounting_focus',
+        JSON.stringify({
+          tab: 'journaux',
+          journalType: entry.journalType || 'TOUS',
+          search: entry.entryNumber || '',
+        }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+    setSelectedActivityEntry(null);
+    onNavigate?.('accounting');
+  };
+
+  const handlePrintActivityEntry = (entry: any) => {
+    const lines = Array.isArray(entry.lines) ? entry.lines : [];
+    const sortedLines = [...lines].sort((a: any, b: any) => {
+      const aD = Number(a.debit) || 0;
+      const bD = Number(b.debit) || 0;
+      if (aD > 0 && bD === 0) return -1;
+      if (aD === 0 && bD > 0) return 1;
+      return 0;
+    });
+    const totalD = sortedLines.reduce((s: number, l: any) => s + (Number(l.debit) || 0), 0);
+    const totalC = sortedLines.reduce((s: number, l: any) => s + (Number(l.credit) || 0), 0);
+    const esc = (v: unknown) =>
+      String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const rows = sortedLines
+      .map((l: any) => {
+        const d = Number(l.debit) || 0;
+        const c = Number(l.credit) || 0;
+        return `<tr>
+          <td style="text-align:center;font-family:monospace;font-weight:700;color:#047857;">${d > 0 ? esc(l.accountCode) : '—'}</td>
+          <td style="text-align:center;font-family:monospace;font-weight:700;color:#be123c;">${c > 0 ? esc(l.accountCode) : '—'}</td>
+          <td style="${c > 0 && d === 0 ? 'padding-left:18px;' : ''}">${c > 0 && d === 0 ? '↳ ' : ''}${esc(l.accountLabel || `Compte ${l.accountCode}`)}</td>
+          <td style="text-align:right;font-family:monospace;font-weight:700;color:#047857;">${d > 0 ? esc(fmtMoney(d)) : '—'}</td>
+          <td style="text-align:right;font-family:monospace;font-weight:700;color:#be123c;">${c > 0 ? esc(fmtMoney(c)) : '—'}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"/><title>Pièce Comptable ${esc(entry.entryNumber)}</title>
+      <style>
+        @page { size: A4; margin: 16mm; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 11px; }
+        .top { display:flex; justify-content:space-between; border-bottom:2px solid #1e1060; padding-bottom:10px; margin-bottom:14px; }
+        h1 { font-size:15px; margin:0; color:#1e1060; text-transform:uppercase; }
+        .meta { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:10px; }
+        .lbl { font-size:9px; color:#64748b; text-transform:uppercase; font-weight:700; }
+        .val { font-size:11px; font-weight:700; margin-top:2px; }
+        table { width:100%; border-collapse:collapse; border:1px solid #cbd5e1; }
+        th { background:#1e1060; color:#fff; padding:7px; font-size:9.5px; text-transform:uppercase; text-align:left; }
+        td { padding:7px; border-bottom:1px solid #e2e8f0; }
+        tfoot td { background:#ede9fe; font-weight:800; border-top:2px solid #4c1d95; }
+      </style></head><body>
+      <div class="top">
+        <div><h1>Pièce Comptable — ${esc(entry.entryNumber)}</h1><div style="color:#475569;margin-top:3px;">Référentiel SYSCOHADA Révisé</div></div>
+        <div style="text-align:right;color:#475569;">Édité le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>
+      </div>
+      <div class="meta">
+        <div><div class="lbl">Date</div><div class="val">${esc(entry.date || '—')}</div></div>
+        <div><div class="lbl">Journal</div><div class="val">${esc(entry.journalType || '—')}</div></div>
+        <div><div class="lbl">N° Pièce</div><div class="val">${esc(entry.pieceNumber || '—')}</div></div>
+        <div><div class="lbl">Statut</div><div class="val" style="color:#047857;">Validée</div></div>
+      </div>
+      <div style="margin-bottom:12px;"><strong>Libellé :</strong> ${esc(entry.wording || '—')}</div>
+      <table>
+        <thead><tr>
+          <th style="text-align:center;width:85px;">Cpte Débit</th>
+          <th style="text-align:center;width:85px;">Cpte Crédit</th>
+          <th>Intitulé du Compte</th>
+          <th style="text-align:right;width:120px;">Débit</th>
+          <th style="text-align:right;width:120px;">Crédit</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr>
+          <td colspan="3">TOTAUX DE L'ÉCRITURE</td>
+          <td style="text-align:right;font-family:monospace;color:#047857;">${esc(fmtMoney(totalD))}</td>
+          <td style="text-align:right;font-family:monospace;color:#be123c;">${esc(fmtMoney(totalC))}</td>
+        </tr></tfoot>
+      </table>
+    </body></html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (doc && iframe.contentWindow) {
+      doc.open();
+      doc.write(html);
+      doc.close();
+      setTimeout(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          setTimeout(() => iframe.parentNode?.removeChild(iframe), 1500);
+        }
+      }, 150);
+    }
   };
 
   const loadMetrics = useCallback(() => {
@@ -2274,13 +2388,16 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
         </div>
       )}
 
-      {/* ── 13. Activités Récentes ────────────────────────────────────────── */}
+      {/* ── 13. Activités Récentes (Interactives) ─────────────────────────── */}
       {visibleWidgets.activitesRecentes && (
         <div className="rounded-2xl p-5 bg-white border border-violet-100 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-violet-600" />
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">Activités Récentes</h3>
+              <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">
+                · Cliquez sur une ligne pour consulter le détail
+              </span>
             </div>
             <div className="flex gap-1">
               {(['ecritures', 'factures'] as const).map((tab) => (
@@ -2288,7 +2405,7 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
                   key={tab}
                   onClick={() => setActiveTab(tab)}
                   className={`text-[10px] px-2.5 py-1 rounded-lg font-bold transition-all ${
-                    activeTab === tab ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    activeTab === tab ? 'bg-violet-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
                   {tab === 'ecritures' ? 'Écritures' : 'Factures'}
@@ -2303,23 +2420,58 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="uppercase font-semibold text-[10px] text-slate-400">
+                  <thead className="uppercase font-semibold text-[10px] text-slate-400 border-b border-slate-100">
                     <tr>
-                      <th className="p-2">N° Écriture</th>
-                      <th className="p-2">Date</th>
-                      <th className="p-2">Journal</th>
-                      <th className="p-2">Libellé</th>
+                      <th className="p-2.5">N° Écriture</th>
+                      <th className="p-2.5">Date</th>
+                      <th className="p-2.5">Journal</th>
+                      <th className="p-2.5">Libellé</th>
+                      <th className="p-2.5 text-right">Montant</th>
+                      <th className="p-2.5 text-right w-10"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {m.ecrituresRecent.map((entry: any) => (
-                      <tr key={entry.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="p-2 font-mono font-bold text-violet-600">{entry.entryNumber}</td>
-                        <td className="p-2 font-mono text-slate-500">{entry.date}</td>
-                        <td className="p-2 text-slate-700">{entry.journalType}</td>
-                        <td className="p-2 truncate max-w-xs text-slate-700">{entry.wording}</td>
-                      </tr>
-                    ))}
+                    {m.ecrituresRecent.map((entry: any) => {
+                      const entryAmount = (entry.lines || []).reduce((sum: number, l: any) => sum + (Number(l.debit) || 0), 0);
+                      return (
+                        <tr
+                          key={entry.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setActivityError(null);
+                            setSelectedActivityEntry(entry);
+                          }}
+                          onKeyDown={(ev) => {
+                            if (ev.key === 'Enter' || ev.key === ' ') {
+                              ev.preventDefault();
+                              setActivityError(null);
+                              setSelectedActivityEntry(entry);
+                            }
+                          }}
+                          className="group cursor-pointer hover:bg-violet-50/70 transition-colors"
+                        >
+                          <td className="p-2.5 font-mono font-bold text-violet-600 group-hover:text-violet-700 whitespace-nowrap">
+                            {entry.entryNumber}
+                          </td>
+                          <td className="p-2.5 font-mono text-slate-500 whitespace-nowrap">{entry.date}</td>
+                          <td className="p-2.5 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 group-hover:bg-white text-slate-700 text-[10px] font-bold">
+                              {entry.journalType}
+                            </span>
+                          </td>
+                          <td className="p-2.5 truncate max-w-xs text-slate-700 font-medium">{entry.wording}</td>
+                          <td className="p-2.5 text-right font-mono font-bold text-slate-800 whitespace-nowrap tabular-nums">
+                            {entryAmount > 0 ? fmtMoney(entryAmount) : '—'}
+                          </td>
+                          <td className="p-2.5 text-right">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg text-slate-400 group-hover:bg-violet-100 group-hover:text-violet-700 transition-colors">
+                              <ChevronRight className="w-4 h-4" />
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -2332,13 +2484,14 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="uppercase font-semibold text-[10px] text-slate-400">
+                  <thead className="uppercase font-semibold text-[10px] text-slate-400 border-b border-slate-100">
                     <tr>
-                      <th className="p-2">Numéro</th>
-                      <th className="p-2">Client/Fourn.</th>
-                      <th className="p-2">Date</th>
-                      <th className="p-2">Montant TTC</th>
-                      <th className="p-2">Statut</th>
+                      <th className="p-2.5">Numéro</th>
+                      <th className="p-2.5">Client/Fourn.</th>
+                      <th className="p-2.5">Date</th>
+                      <th className="p-2.5 text-right">Montant TTC</th>
+                      <th className="p-2.5">Statut</th>
+                      <th className="p-2.5 text-right w-10"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2352,14 +2505,39 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
                           ? '#EF4444'
                           : '#F59E0B';
                       return (
-                        <tr key={inv.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="p-2 font-mono font-bold text-violet-600">{inv.numero}</td>
-                          <td className="p-2 truncate max-w-xs text-slate-700">{inv.client}</td>
-                          <td className="p-2 font-mono text-slate-500">{inv.date}</td>
-                          <td className="p-2 font-extrabold font-mono text-slate-900">{fmtMoney(inv.montant, true)}</td>
-                          <td className="p-2">
+                        <tr
+                          key={inv.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setActivityError(null);
+                            setSelectedActivityInvoice(inv);
+                          }}
+                          onKeyDown={(ev) => {
+                            if (ev.key === 'Enter' || ev.key === ' ') {
+                              ev.preventDefault();
+                              setActivityError(null);
+                              setSelectedActivityInvoice(inv);
+                            }
+                          }}
+                          className="group cursor-pointer hover:bg-violet-50/70 transition-colors"
+                        >
+                          <td className="p-2.5 font-mono font-bold text-violet-600 group-hover:text-violet-700 whitespace-nowrap">
+                            {inv.numero}
+                          </td>
+                          <td className="p-2.5 truncate max-w-xs text-slate-700 font-medium">{inv.client}</td>
+                          <td className="p-2.5 font-mono text-slate-500 whitespace-nowrap">{inv.date}</td>
+                          <td className="p-2.5 text-right font-extrabold font-mono text-slate-900 whitespace-nowrap tabular-nums">
+                            {fmtMoney(inv.montant)}
+                          </td>
+                          <td className="p-2.5 whitespace-nowrap">
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: `${statusColor}18`, color: statusColor }}>
                               {inv.statut}
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-right">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg text-slate-400 group-hover:bg-violet-100 group-hover:text-violet-700 transition-colors">
+                              <ChevronRight className="w-4 h-4" />
                             </span>
                           </td>
                         </tr>
@@ -2372,6 +2550,282 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
           )}
         </div>
       )}
+
+      {/* ── Modale Détail d'une Écriture Comptable (Activité Récente) ─────── */}
+      {selectedActivityEntry && (() => {
+        const entry = selectedActivityEntry;
+        const rawLines = Array.isArray(entry.lines) ? entry.lines : [];
+        const sortedLines = [...rawLines].sort((a: any, b: any) => {
+          const aD = Number(a.debit) || 0;
+          const bD = Number(b.debit) || 0;
+          if (aD > 0 && bD === 0) return -1;
+          if (aD === 0 && bD > 0) return 1;
+          return 0;
+        });
+        const totalD = sortedLines.reduce((s: number, l: any) => s + (Number(l.debit) || 0), 0);
+        const totalC = sortedLines.reduce((s: number, l: any) => s + (Number(l.credit) || 0), 0);
+        const balanced = Math.abs(totalD - totalC) < 0.01;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setSelectedActivityEntry(null)}
+          >
+            <div
+              className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+              onClick={(ev) => ev.stopPropagation()}
+            >
+              {/* En-tête */}
+              <div className="px-6 py-4 bg-gradient-to-r from-violet-600 to-indigo-600 text-white flex items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-black">{entry.entryNumber}</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20">
+                      {entry.journalType}
+                    </span>
+                  </div>
+                  <p className="text-xs text-violet-100 mt-0.5">{entry.wording}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedActivityEntry(null)}
+                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Corps */}
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-3 gap-3 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70 text-xs">
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Date de pièce</div>
+                    <div className="font-mono font-bold text-slate-800 mt-0.5">{entry.date || '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">N° Pièce</div>
+                    <div className="font-mono font-bold text-slate-800 mt-0.5">{entry.pieceNumber || '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Équilibre</div>
+                    <div className={`font-bold mt-0.5 inline-flex items-center gap-1 ${balanced ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      <Scale className="w-3.5 h-3.5" />
+                      {balanced ? 'Équilibrée' : 'Écart détecté'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Ventilation SYSCOHADA */}
+                <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-2.5 text-center">Cpte Débit</th>
+                        <th className="px-3 py-2.5 text-center">Cpte Crédit</th>
+                        <th className="px-3 py-2.5">Intitulé du Compte</th>
+                        <th className="px-3 py-2.5 text-right">Débit</th>
+                        <th className="px-3 py-2.5 text-right">Crédit</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {sortedLines.map((l: any, idx: number) => {
+                        const d = Number(l.debit) || 0;
+                        const c = Number(l.credit) || 0;
+                        const isCreditOnly = c > 0 && d === 0;
+                        return (
+                          <tr key={l.id || idx} className="hover:bg-slate-50">
+                            <td className="px-3 py-2.5 text-center">
+                              {d > 0 ? (
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono font-extrabold">
+                                  {l.accountCode}
+                                </span>
+                              ) : (
+                                <span className="text-slate-300 font-mono">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              {c > 0 ? (
+                                <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono font-extrabold">
+                                  {l.accountCode}
+                                </span>
+                              ) : (
+                                <span className="text-slate-300 font-mono">—</span>
+                              )}
+                            </td>
+                            <td className={`px-3 py-2.5 text-slate-700 font-medium ${isCreditOnly ? 'pl-6' : ''}`}>
+                              {isCreditOnly && <span className="text-rose-400 mr-1 font-bold">↳</span>}
+                              {l.accountLabel || `Compte ${l.accountCode}`}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                              {d > 0 ? fmtMoney(d) : '—'}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-bold text-rose-700 tabular-nums whitespace-nowrap">
+                              {c > 0 ? fmtMoney(c) : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-extrabold">
+                      <tr>
+                        <td colSpan={3} className="px-3 py-2.5 text-slate-700 uppercase text-[11px]">Totaux</td>
+                        <td className="px-3 py-2.5 text-right font-mono text-emerald-700 tabular-nums whitespace-nowrap">{fmtMoney(totalD)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono text-rose-700 tabular-nums whitespace-nowrap">{fmtMoney(totalC)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                {activityError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                    {activityError}
+                  </div>
+                )}
+
+                {/* Actions */}
+                <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePrintActivityEntry(entry)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Imprimer la pièce
+                    </button>
+                    <button
+                      type="button"
+                      disabled={activityDownloadLoading}
+                      onClick={async () => {
+                        setActivityDownloadLoading(true);
+                        setActivityError(null);
+                        try {
+                          await api.downloadJournalPdf(entry.journalType || 'TOUS');
+                        } catch {
+                          setActivityError("Impossible de télécharger le PDF du journal.");
+                        } finally {
+                          setActivityDownloadLoading(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-colors disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {activityDownloadLoading ? 'Export...' : `Journal ${entry.journalType} PDF`}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEntryInAccounting(entry)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-sm transition-colors"
+                  >
+                    Ouvrir dans la Comptabilité
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── Modale Détail d'une Facture (Activité Récente) ────────────────── */}
+      {selectedActivityInvoice && (() => {
+        const inv = selectedActivityInvoice;
+        const statusColor =
+          inv.statut === 'PAYE'
+            ? '#10B981'
+            : inv.statut === 'VALIDE'
+            ? '#3B82F6'
+            : inv.statut === 'ANNULE'
+            ? '#EF4444'
+            : '#F59E0B';
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setSelectedActivityInvoice(null)}
+          >
+            <div
+              className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+              onClick={(ev) => ev.stopPropagation()}
+            >
+              <div className="px-6 py-4 bg-gradient-to-r from-violet-600 to-indigo-600 text-white flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-mono text-sm font-black">{inv.numero}</div>
+                  <div className="text-xs text-violet-100 mt-0.5">{inv.client || 'Tiers'}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedActivityInvoice(null)}
+                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-3 bg-slate-50 rounded-2xl p-4 border border-slate-200/70 text-xs">
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Date</div>
+                    <div className="font-mono font-bold text-slate-800 mt-0.5">{inv.date || '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Statut</div>
+                    <div className="mt-1">
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full" style={{ background: `${statusColor}18`, color: statusColor }}>
+                        {inv.statut}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="col-span-2 pt-2 border-t border-slate-200/70">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">Montant TTC</div>
+                    <div className="text-lg font-black font-mono text-slate-900 mt-0.5">{fmtMoney(inv.montant)}</div>
+                  </div>
+                </div>
+
+                {activityError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                    {activityError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={activityDownloadLoading}
+                    onClick={async () => {
+                      setActivityDownloadLoading(true);
+                      setActivityError(null);
+                      try {
+                        await api.downloadInvoicePdf(inv.id, inv.numero);
+                      } catch {
+                        setActivityError("Impossible de télécharger le PDF de cette facture.");
+                      } finally {
+                        setActivityDownloadLoading(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-colors disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {activityDownloadLoading ? 'Export...' : 'Télécharger PDF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedActivityInvoice(null);
+                      onNavigate?.('invoicing');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-sm transition-colors"
+                  >
+                    Ouvrir dans Facturation
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

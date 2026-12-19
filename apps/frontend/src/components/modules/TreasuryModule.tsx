@@ -140,8 +140,8 @@ export const TreasuryModule: React.FC<TreasuryModuleProps> = ({ initialTab = 1 }
           { id: 'acc-521001', code: '521001', name: 'Afriland First Bank (Principale)', type: 'BANQUE', accountNumber: '10005 00012 12345678901 45', currency: 'XAF', balance: 14500000 },
           { id: 'acc-521002', code: '521002', name: 'BGFI Bank Cameroun', type: 'BANQUE', accountNumber: '30004 00088 98765432100 12', currency: 'XAF', balance: 6800000 },
           { id: 'acc-571001', code: '571001', name: 'Caisse Principale Douala', type: 'CAISSE', accountNumber: 'CAISSE-01', currency: 'XAF', balance: 850000 },
-          { id: 'acc-541001', code: '541001', name: 'Orange Money Entreprise', type: 'MOBILE_MONEY', accountNumber: '+237 699 00 11 22', currency: 'XAF', balance: 2400000 },
-          { id: 'acc-541002', code: '541002', name: 'MTN MoMo Business', type: 'MOBILE_MONEY', accountNumber: '+237 677 88 99 00', currency: 'XAF', balance: 1150000 },
+          { id: 'acc-552001', code: '552001', name: 'Orange Money Entreprise', type: 'MOBILE_MONEY', accountNumber: '+237 699 00 11 22', currency: 'XAF', balance: 2400000 },
+          { id: 'acc-552002', code: '552002', name: 'MTN MoMo Business', type: 'MOBILE_MONEY', accountNumber: '+237 677 88 99 00', currency: 'XAF', balance: 1150000 },
         ];
         setAccounts(defaultAccounts);
         setSelectedAccId(defaultAccounts[0].id);
@@ -531,7 +531,7 @@ export const TreasuryModule: React.FC<TreasuryModuleProps> = ({ initialTab = 1 }
 
           <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1">
             <div className="flex justify-between items-center text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              <span>Mobile Money (541)</span>
+              <span>Mobile Money (552)</span>
               <span className="text-violet-600 font-bold">Orange / MTN / Wave</span>
             </div>
             <div className="text-xl font-extrabold text-slate-900 font-mono">{formatMoney(soldeMoMo)}</div>
@@ -1362,13 +1362,13 @@ export const TreasuryModule: React.FC<TreasuryModuleProps> = ({ initialTab = 1 }
                   onChange={(e) => {
                     const t = e.target.value as 'BANQUE' | 'CAISSE' | 'MOBILE_MONEY';
                     setNewAccType(t);
-                    setNewAccCode(t === 'BANQUE' ? '521002' : t === 'CAISSE' ? '571002' : '541002');
+                    setNewAccCode(t === 'BANQUE' ? '521002' : t === 'CAISSE' ? '571002' : '552002');
                   }}
                   className="w-full mt-1 p-2.5 rounded-xl border border-slate-200 font-bold bg-white"
                 >
                   <option value="BANQUE">Banque (Compte 521)</option>
                   <option value="CAISSE">Caisse Physique (Compte 571)</option>
-                  <option value="MOBILE_MONEY">Mobile Money (Compte 541)</option>
+                  <option value="MOBILE_MONEY">Mobile Money (Compte 552)</option>
                 </select>
               </div>
 

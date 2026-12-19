@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { Sidebar, ModuleId } from './components/Sidebar';
 import { AIAssistantWidget } from './components/AIAssistantWidget';
+import {
+  EMPTY_POSTE_TASKS,
+  WorkPosteId,
+  WorkPosteTasksMap,
+  fetchWorkPosteTasks,
+  getWorkPosteConfig,
+  loadSavedWorkPoste,
+  saveWorkPoste,
+} from './utils/workPostes';
 import { LoginScreen } from './components/LoginScreen';
 import { RegisterScreen } from './components/RegisterScreen';
 import { ForgotPasswordScreen } from './components/ForgotPasswordScreen';
@@ -11,6 +20,7 @@ import { ResetPasswordScreen } from './components/ResetPasswordScreen';
 import { AcceptInviteScreen } from './components/AcceptInviteScreen';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { DashboardModule } from './components/modules/DashboardModule';
+import { PosteWorkspaceModule } from './components/modules/PosteWorkspaceModule';
 import { AccountingModule } from './components/modules/AccountingModule';
 import { TreasuryModule } from './components/modules/TreasuryModule';
 import { ClientsModule } from './components/modules/ClientsModule';
@@ -64,9 +74,51 @@ const AppShell: React.FC = () => {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [activeSubTab, setActiveSubTab] = useState<any>(undefined);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [activePoste, setActivePoste] = useState<WorkPosteId>(() => loadSavedWorkPoste());
+  const [posteTasks, setPosteTasks] = useState<WorkPosteTasksMap>(EMPTY_POSTE_TASKS);
+  const [activeYear, setActiveYear] = useState<string>(() => {
+    try {
+      return localStorage.getItem('melo_active_year_v1') || '2026';
+    } catch {
+      return '2026';
+    }
+  });
+
+  const handleSelectYear = (year: string) => {
+    setActiveYear(year);
+    try {
+      localStorage.setItem('melo_active_year_v1', year);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    if (!company?.id || !company.isOnboarded) return;
+    let cancelled = false;
+    fetchWorkPosteTasks(company)
+      .then((tasks) => {
+        if (!cancelled) setPosteTasks(tasks);
+      })
+      .catch(() => {
+        // ignore transient errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [company?.id, company?.isOnboarded, company?.rccm, company?.nif, company?.currency, company?.isExerciceClosed, activeYear, refreshNonce]);
+
+  const handleSelectPoste = (posteId: WorkPosteId) => {
+    setActivePoste(posteId);
+    saveWorkPoste(posteId);
+    // Ouvre directement l'écran dédié « Ma Journée » du poste sélectionné
+    setActiveModule('workspace');
+    setActiveSubTab(undefined);
+  };
 
   const getModuleTitle = (id: ModuleId) => {
     switch (id) {
+      case 'workspace': return `Ma Journée — ${getWorkPosteConfig(activePoste).label}`;
       case 'dashboard': return 'Tableau de bord financier & KPIs';
       case 'accounting': return 'Comptabilité générale SYSCOHADA';
       case 'treasury': return 'Trésorerie, Banques & Caisses';
@@ -104,6 +156,11 @@ const AppShell: React.FC = () => {
           setActiveSubTab(subTab);
         }}
         userRole={user.role}
+        activePoste={activePoste}
+        onSelectPoste={handleSelectPoste}
+        posteTasks={posteTasks}
+        activeYear={activeYear}
+        onSelectYear={handleSelectYear}
       />
 
       <div key={company.id} className="flex-1 flex flex-col h-full overflow-hidden">
@@ -111,6 +168,9 @@ const AppShell: React.FC = () => {
           currentModule={getModuleTitle(activeModule)}
           user={user}
           company={company}
+          activePoste={activePoste}
+          activePosteTasks={posteTasks[activePoste] || []}
+          activeYear={activeYear}
           onLogout={logout}
           onNavigate={(module, subTab) => {
             setActiveModule(module);
@@ -128,6 +188,18 @@ const AppShell: React.FC = () => {
             activeModule === 'documents' ? 'overflow-hidden flex flex-col' : 'overflow-y-auto p-6'
           }`}
         >
+          {activeModule === 'workspace' && (
+            <PosteWorkspaceModule
+              activePoste={activePoste}
+              activeYear={activeYear}
+              posteTasks={posteTasks}
+              onSelectPoste={handleSelectPoste}
+              onNavigate={(mod, sub) => {
+                setActiveModule(mod);
+                setActiveSubTab(sub);
+              }}
+            />
+          )}
           {activeModule === 'dashboard' && <DashboardModule onNavigate={(mod) => { setActiveModule(mod); setActiveSubTab(undefined); }} />}
           {activeModule === 'accounting' && <AccountingModule initialTab={activeSubTab} />}
           {activeModule === 'treasury' && <TreasuryModule initialTab={activeSubTab} />}
@@ -151,7 +223,9 @@ const AppShell: React.FC = () => {
         </main>
       </div>
 
-      <AIAssistantWidget currentScreen={getModuleTitle(activeModule) || ''} />
+      <AIAssistantWidget
+        currentScreen={`${getWorkPosteConfig(activePoste).aiContextLabel} · Exercice ${activeYear} · ${getModuleTitle(activeModule) || ''}`}
+      />
     </div>
   );
 };

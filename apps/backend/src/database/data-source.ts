@@ -33,19 +33,41 @@ import { DocumentEntity } from '../entities/document.entity';
 
 dotenv.config();
 
-const isSupabase = process.env.DATABASE_URL?.includes('supabase');
+/**
+ * Normalise l'URL Supabase vers le Transaction Pooler (port 6543) afin d'éviter
+ * l'erreur `EMAXCONNSESSION: max clients reached in session mode (pool_size: 15)`
+ * lorsque plusieurs onglets, instances locales ou fonctions Vercel partagent la base.
+ */
+function resolveDatabaseUrl(rawUrl?: string): string | undefined {
+  if (!rawUrl) return rawUrl;
+  if (process.env.DATABASE_POOLER_MODE === 'session') return rawUrl;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.hostname.includes('pooler.supabase.com') && (!parsed.port || parsed.port === '5432')) {
+      parsed.port = '6543';
+      return parsed.toString();
+    }
+  } catch {
+    // URL non standard : on la conserve telle quelle
+  }
+  return rawUrl;
+}
+
+const resolvedDatabaseUrl = resolveDatabaseUrl(process.env.DATABASE_URL);
+const isSupabase = resolvedDatabaseUrl?.includes('supabase');
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 
 export const dataSourceOptions: DataSourceOptions = {
   type: 'postgres',
-  url: process.env.DATABASE_URL,
+  url: resolvedDatabaseUrl,
   ssl: isSupabase || process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
   extra: {
-    max: 10,
-    connectionTimeoutMillis: 30000,
-    // Sans ces réglages, une connexion coupée côté pooler Supabase (idle) reste
-    // "vivante" dans le pool node-pg et toute requête qui la réutilise reste
-    // bloquée indéfiniment (pas d'erreur, pas de timeout — juste un hang).
-    idleTimeoutMillis: 30000,
+    // Pool compact adapté au pooler Supabase (évite la saturation des 15 slots session)
+    max: Number(process.env.DB_POOL_MAX) || (isServerless ? 2 : 4),
+    connectionTimeoutMillis: 20000,
+    // Libère rapidement les connexions inactives côté pooler Supabase
+    idleTimeoutMillis: 10000,
+    allowExitOnIdle: isServerless,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
     statement_timeout: 15000,

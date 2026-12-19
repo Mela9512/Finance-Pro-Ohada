@@ -13,9 +13,9 @@ import { computeBulletin } from './payroll-calculations';
 
 const REMUNERATIONS_ACCOUNT = '661'; // Rémunérations directes versées au personnel
 const CHARGES_SOCIALES_ACCOUNT = '664'; // Charges sociales (cotisations patronales)
-const PERSONNEL_ACCOUNT = '421'; // Personnel, rémunérations dues (net à payer)
+const PERSONNEL_ACCOUNT = '422'; // Personnel, rémunérations dues (net à payer)
 const SECURITE_SOCIALE_ACCOUNT = '431'; // Sécurité Sociale (CNSS/CNPS)
-const RETENUE_SOURCE_ACCOUNT = '447'; // État, Retenues à la source (réutilisé pour l'IRPP/IUTS sur salaires)
+const RETENUE_SOURCE_ACCOUNT = '447'; // État, Retenues à la source (IRPP/IUTS sur salaires)
 
 @Injectable()
 export class PaieService {
@@ -129,7 +129,7 @@ export class PaieService {
 
   /**
    * Valide le bulletin et génère l'écriture comptable correspondante :
-   * débit 661 (brut) + 664 (charges patronales) = crédit 421 (net) + 431 (cotisations
+   * débit 661 (brut) + 664 (charges patronales) = crédit 422 (net) + 431 (cotisations
    * salariales+patronales à reverser à la CNSS) + 447 (IRPP retenu à la source).
    */
   async validateBulletin(companyId: string, userId: string, id: string): Promise<BulletinPaieEntity> {
@@ -145,7 +145,7 @@ export class PaieService {
 
     const entry = await this.accountingService.createJournalEntry(companyId, userId, {
       date: `${bulletin.periodYear}-${String(bulletin.periodMonth).padStart(2, '0')}-28`,
-      journalType: 'OD',
+      journalType: 'SALAIRES',
       wording: `Paie ${bulletin.employeeName} — ${periodLabel}`,
       pieceNumber: `PAIE-${bulletin.periodYear}${String(bulletin.periodMonth).padStart(2, '0')}-${bulletin.employeeName.slice(0, 6)}`,
       lines: [

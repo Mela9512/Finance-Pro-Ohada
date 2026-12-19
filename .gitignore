@@ -6,9 +6,17 @@ build/
 *.log
 *.tsbuildinfo
 
-# Environment variables
+# Environment variables & Secrets
 .env
 .env.local
+.env.*.local
+apps/**/.env
+apps/**/.env.*
+!.env.example
+!apps/**/.env.example
+
+# Vercel & Deployment
+.vercel/
 
 # IDE & System
 .DS_Store

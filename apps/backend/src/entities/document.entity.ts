@@ -54,6 +54,9 @@ export class DocumentEntity {
   @Column({ nullable: true })
   sha256: string; // Empreinte numérique SHA-256 pour l'inaltérabilité légale
 
+  @Column({ type: 'bytea', nullable: true, select: false })
+  fileData?: Buffer; // Stockage binaire persistant en base (fallback fiable si bucket Storage absent)
+
   @Column({ default: false })
   isDeleted: boolean; // Soft delete
 

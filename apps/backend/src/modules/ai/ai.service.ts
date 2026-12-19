@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { CompteDeResultat } from '@financepro/shared';
@@ -12,6 +12,8 @@ import { AccountingService } from '../accounting/accounting.service';
 import { ReportsService } from '../reports/reports.service';
 import { BudgetService } from '../budget/budget.service';
 import { AI_PROVIDER, AiProvider } from './ai-provider.interface';
+import { ReportPeriodType } from './dto/periodic-report.dto';
+import { ChatAttachmentDto } from './dto/chat.dto';
 
 export interface ExtractedInvoiceDraft {
   supplierName: string;
@@ -114,18 +116,24 @@ const ACCOUNT_SUGGESTION_SCHEMA = {
   required: ['accountCode', 'confidence'],
 };
 
+const VALID_JOURNAL_TYPES = ['VENTES', 'ACHATS', 'BANQUE', 'CAISSE', 'OD', 'SALAIRES'] as const;
+
 const ENTRY_SUGGESTION_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    journalType: { type: 'STRING', description: 'Une valeur parmi VENTES, ACHATS, BANQUE, CAISSE, OD, SALAIRES' },
+    journalType: {
+      type: 'STRING',
+      enum: [...VALID_JOURNAL_TYPES],
+      description: 'Une valeur exacte parmi VENTES, ACHATS, BANQUE, CAISSE, OD, SALAIRES',
+    },
     wording: { type: 'STRING', description: 'Libellé de l\'écriture' },
     lines: {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
         properties: {
-          accountCode: { type: 'STRING', description: 'Numéro de compte SYSCOHADA (ex: 601100, 445200, 401100)' },
-          accountLabel: { type: 'STRING', description: 'Nom de compte' },
+          accountCode: { type: 'STRING', description: 'Numéro de compte SYSCOHADA Révisé exact issu du plan comptable fourni (ex: 601, 6055, 4452, 401, 571, 521)' },
+          accountLabel: { type: 'STRING', description: 'Nom de compte SYSCOHADA' },
           debit: { type: 'NUMBER' },
           credit: { type: 'NUMBER' },
         },
@@ -159,6 +167,8 @@ function matchNormalized(value: string, options: string[]): string | null {
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
   constructor(
     @Inject(AI_PROVIDER) private readonly aiProvider: AiProvider,
     @InjectRepository(AccountEntity) private readonly accountRepo: Repository<AccountEntity>,
@@ -182,6 +192,29 @@ export class AiService {
     return this.aiProvider.generateJsonFromFile<ExtractedInvoiceDraft>(prompt, fileBase64, mimeType, INVOICE_SCHEMA);
   }
 
+  private buildPromptPlanText(accounts: AccountEntity[], wording: string): string {
+    if (accounts.length <= 250) {
+      return accounts.map((a) => `${a.code} - ${a.label}`).join('\n');
+    }
+    const keywords = normalizeForMatch(wording)
+      .split(/[^a-z0-9]+/)
+      .filter((k) => k.length >= 3);
+    const keyFourDigitCodes = new Set([
+      '2441', '2442', '2444', '4431', '4432', '4451', '4452', '4454',
+      '5211', '5711', '6051', '6052', '6055', '6222', '6281', '6282', '6324',
+    ]);
+    const selected = accounts.filter((a) => {
+      if (a.code.length === 3 && a.classNum <= 8) return true;
+      if (keyFourDigitCodes.has(a.code)) return true;
+      if (keywords.length > 0 && a.code.length === 4) {
+        const normLabel = normalizeForMatch(a.label);
+        return keywords.some((k) => normLabel.includes(k) || a.code.includes(k));
+      }
+      return false;
+    });
+    return selected.slice(0, 320).map((a) => `${a.code} - ${a.label}`).join('\n');
+  }
+
   /** Suggère un compte SYSCOHADA pour un libellé d'écriture, à partir du plan comptable et de l'historique réel de l'entreprise. */
   async suggestAccountCode(companyId: string, wording: string): Promise<AccountSuggestion> {
     const accounts = await this.accountRepo.find({ order: { code: 'ASC' } });
@@ -195,18 +228,22 @@ export class AiService {
       .limit(20)
       .getRawMany<{ wording: string; accountCode: string }>();
 
-    const planText = accounts.map((a) => `${a.code} - ${a.label}`).join('\n');
+    const planText = this.buildPromptPlanText(accounts, wording);
     const examplesText = recentExamples.length
       ? recentExamples.map((e) => `"${e.wording}" -> ${e.accountCode}`).join('\n')
       : '(aucun historique disponible)';
 
     const prompt =
-      `Plan comptable SYSCOHADA de l'entreprise :\n${planText}\n\n` +
+      `Plan comptable SYSCOHADA Révisé de l'entreprise :\n${planText}\n\n` +
+      `Rappel strict SYSCOHADA Révisé : Caisse = 571 (et jamais 541 qui désigne les instruments de trésorerie) ; Mobile Money = 552 ; Banques = 521 ; Personnel rémunérations dues = 422 (421 = avances) ; Fournitures de bureau non stockables = 6055/605.\n\n` +
       `Exemples réels de comptabilisation déjà saisis par cette entreprise :\n${examplesText}\n\n` +
       `Pour le libellé d'écriture suivant : "${wording}", quel est le compte SYSCOHADA le plus approprié parmi le plan comptable ci-dessus ? ` +
       'Réponds uniquement avec un code de compte qui existe dans ce plan comptable.';
 
     const result = await this.aiProvider.generateJson<AccountSuggestion>(prompt, ACCOUNT_SUGGESTION_SCHEMA);
+    if (result.accountCode === '541' && /caisse|esp[eè]ce|liquide/i.test(wording)) {
+      result.accountCode = '571';
+    }
     if (!result.label && result.accountCode) {
       const acc = accounts.find((a) => a.code === result.accountCode);
       if (acc) result.label = acc.label;
@@ -219,31 +256,78 @@ export class AiService {
 
   async suggestEntryPattern(companyId: string, wording: string, amount?: number): Promise<any> {
     const accounts = await this.accountRepo.find({ order: { code: 'ASC' } });
-    const planText = accounts.map((a) => `${a.code} - ${a.label}`).join('\n');
+    const planText = this.buildPromptPlanText(accounts, wording);
 
     const prompt =
-      `En tant qu'expert comptable SYSCOHADA (OHADA), analyse la demande suivante :\n` +
+      `En tant qu'expert-comptable certifié SYSCOHADA Révisé (Acte Uniforme OHADA), analyse l'opération suivante :\n` +
       `Libellé/Description : "${wording}"\n` +
       `Montant global indicatif : ${amount !== undefined ? amount + ' FCFA' : 'non spécifié'}\n\n` +
       `Plan comptable SYSCOHADA de l'entreprise :\n${planText}\n\n` +
-      `Génère le modèle d'écriture comptable équilibré le plus approprié en double partie (Total Débit = Total Crédit) en utilisant les comptes exacts du plan comptable.\n` +
-      `S'il y a de la TVA (généralement 19.25% ou 18% selon la description), décompose le montant HT, la TVA, et le montant TTC.\n` +
+      `RÈGLES IMPÉRATIVES SYSCOHADA RÉVISÉ À RESPECTER :\n` +
+      `1. Codification Trésorerie : Caisse / Espèces = 571 (ou 572), Banques = 521, Mobile Money = 552 (JAMAIS 541 pour la caisse, car 541 = instruments de trésorerie).\n` +
+      `2. Tiers & Paie : Fournisseurs d'exploitation = 401, Fournisseurs d'investissements = 481, Clients = 411, Rémunérations dues au personnel = 422 (421 = avances/acomptes).\n` +
+      `3. Charges & Immobilisations : Fournitures de bureau non stockables = 6055 ou 605 ; Achats de marchandises = 601 ; Loyer = 622 ; Télécoms/Internet = 626 ; Honoraires = 632 ; Amortissements incorporels = 281, bâtiments = 283, matériel = 284.\n` +
+      `4. Partie double & Journaux : Total Débit STRICTEMENT ÉGAL à Total Crédit. Chaque ligne ne doit avoir qu'un seul montant non nul (soit Débit, soit Crédit, jamais les deux). Utilise le journal auxiliaire adapté (VENTES, ACHATS, BANQUE, CAISSE, SALAIRES, OD).\n` +
+      `5. Principe des droits constatés vs règlement comptant : Si une facture fournisseur/client ou de la TVA est mentionnée sans paiement immédiat, passe par 401/411 dans ACHATS/VENTES. Si un règlement immédiat en espèces (ex: "en espèce") est demandé pour une petite dépense, génère l'écriture au journal CAISSE avec le compte de charge (ex: 6055/605) au Débit (+ 4452 si TVA mentionnée) et 571 (Caisse) au Crédit, tout en rappelant dans l'explication l'option de constatation préalable au journal ACHATS via 401.\n` +
+      `6. TVA : Si la description mentionne TTC, TVA, facture assujettie ou un taux (19.25% CEMAC / 18% UEMOA), décompose HT, TVA (4452/4454 sur achats, 4431/4432 sur ventes) et TTC. Si aucun taux ni TVA n'est mentionné pour un achat simple en espèces, conserve le montant net sans inventer de TVA non justifiée.\n` +
       `Réponds uniquement sous forme d'un objet JSON valide conforme au schéma demandé.`;
 
     const result = await this.aiProvider.generateJson<any>(prompt, ENTRY_SUGGESTION_SCHEMA);
-    
-    // Map account labels if missing
-    if (result.lines && Array.isArray(result.lines)) {
-      result.lines = result.lines.map((line: any) => {
-        const acc = accounts.find((a) => a.code === line.accountCode);
-        return {
-          accountCode: line.accountCode,
-          accountLabel: acc?.label || line.accountLabel || `Compte ${line.accountCode}`,
-          debit: Number(line.debit) || 0,
-          credit: Number(line.credit) || 0,
-        };
-      });
+
+    const isCashContext = /esp[eè]ce|caisse|liquide|cash/i.test(`${wording} ${result?.wording || ''} ${result?.explanation || ''}`);
+
+    const rawJournal = String(result?.journalType || '').trim().toUpperCase();
+    const journalAliasMap: Record<string, (typeof VALID_JOURNAL_TYPES)[number]> = {
+      VENTE: 'VENTES',
+      VENTES: 'VENTES',
+      VT: 'VENTES',
+      ACHAT: 'ACHATS',
+      ACHATS: 'ACHATS',
+      AC: 'ACHATS',
+      BANQUE: 'BANQUE',
+      BQ: 'BANQUE',
+      CAISSE: 'CAISSE',
+      CA: 'CAISSE',
+      SALAIRE: 'SALAIRES',
+      SALAIRES: 'SALAIRES',
+      PAIE: 'SALAIRES',
+      SA: 'SALAIRES',
+      OD: 'OD',
+    };
+    result.journalType = journalAliasMap[rawJournal] ?? (isCashContext ? 'CAISSE' : 'OD');
+
+    if (!result.wording || !String(result.wording).trim()) {
+      result.wording = wording.trim();
     }
+
+    const accountsByCodeDesc = [...accounts].sort((a, b) => b.code.length - a.code.length);
+
+    if (result.lines && Array.isArray(result.lines)) {
+      result.lines = result.lines
+        .map((line: any) => {
+          let code = String(line.accountCode || '').trim();
+          if ((code === '541' || code === '542') && (isCashContext || result.journalType === 'CAISSE')) {
+            code = code === '542' ? '572' : '571';
+          }
+          const exactAcc = accounts.find((a) => a.code === code);
+          const prefixAcc = exactAcc ?? accountsByCodeDesc.find((a) => code.startsWith(a.code));
+          const resolvedCode = exactAcc?.code ?? prefixAcc?.code ?? code;
+          const debit = Math.max(0, Number(line.debit) || 0);
+          const credit = Math.max(0, Number(line.credit) || 0);
+          return {
+            accountCode: resolvedCode,
+            accountLabel: exactAcc?.label || prefixAcc?.label || line.accountLabel || `Compte ${resolvedCode}`,
+            debit: debit > 0 && credit > 0 && debit >= credit ? debit - credit : debit,
+            credit: debit > 0 && credit > 0 && credit > debit ? credit - debit : debit > 0 && credit > 0 ? 0 : credit,
+          };
+        })
+        .filter((l: any) => l.accountCode && (l.debit > 0 || l.credit > 0));
+    }
+
+    if (typeof result.explanation === 'string' && isCashContext) {
+      result.explanation = result.explanation.replace(/\b541\b/g, '571').replace(/\b542\b/g, '572');
+    }
+
     return result;
   }
 
@@ -361,47 +445,625 @@ export class AiService {
     return { anomalies, analyseIA };
   }
 
-  /** Assistant conversationnel : répond uniquement à partir des données réelles et actuelles de l'entreprise. */
-  async chat(companyId: string, question: string, currentScreen?: string): Promise<string> {
-    const [bilan, compteDeResultat, balanceGenerale, budgetComparison] = await Promise.all([
+  private buildPeriodWindow(periodType: ReportPeriodType, referenceDate?: string) {
+    const base = referenceDate && /^\d{4}-\d{2}-\d{2}$/.test(referenceDate)
+      ? new Date(`${referenceDate}T12:00:00Z`)
+      : new Date();
+    const y = base.getUTCFullYear();
+    const m = base.getUTCMonth(); // 0..11
+    const d = base.getUTCDate();
+    const iso = (dt: Date) => dt.toISOString().substring(0, 10);
+    const frMonth = (year: number, monthIdx: number) =>
+      new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, monthIdx, 1)));
+
+    let start: Date;
+    let end: Date;
+    let prevStart: Date;
+    let prevEnd: Date;
+    let periodLabel: string;
+    let title: string;
+
+    if (periodType === 'JOURNALIER') {
+      start = new Date(Date.UTC(y, m, d));
+      end = new Date(Date.UTC(y, m, d));
+      prevStart = new Date(Date.UTC(y, m, d - 1));
+      prevEnd = new Date(Date.UTC(y, m, d - 1));
+      periodLabel = `Journée du ${iso(start)}`;
+      title = `Rapport Financier & Comptable Journalier`;
+    } else if (periodType === 'HEBDOMADAIRE') {
+      const dayOfWeek = (base.getUTCDay() + 6) % 7; // 0 = Lundi
+      start = new Date(Date.UTC(y, m, d - dayOfWeek));
+      end = new Date(Date.UTC(y, m, d - dayOfWeek + 6));
+      prevStart = new Date(Date.UTC(y, m, d - dayOfWeek - 7));
+      prevEnd = new Date(Date.UTC(y, m, d - dayOfWeek - 1));
+      periodLabel = `Semaine du ${iso(start)} au ${iso(end)}`;
+      title = `Rapport Financier & Comptable Hebdomadaire`;
+    } else if (periodType === 'MENSUEL') {
+      start = new Date(Date.UTC(y, m, 1));
+      end = new Date(Date.UTC(y, m + 1, 0));
+      prevStart = new Date(Date.UTC(y, m - 1, 1));
+      prevEnd = new Date(Date.UTC(y, m, 0));
+      periodLabel = `Mois de ${frMonth(y, m)} (${iso(start)} au ${iso(end)})`;
+      title = `Rapport de Gestion Mensuel`;
+    } else if (periodType === 'TRIMESTRIEL') {
+      const q = Math.floor(m / 3);
+      start = new Date(Date.UTC(y, q * 3, 1));
+      end = new Date(Date.UTC(y, q * 3 + 3, 0));
+      prevStart = new Date(Date.UTC(y, (q - 1) * 3, 1));
+      prevEnd = new Date(Date.UTC(y, q * 3, 0));
+      periodLabel = `Trimestre T${q + 1} ${y} (${iso(start)} au ${iso(end)})`;
+      title = `Rapport Financier Trimestriel (T${q + 1} ${y})`;
+    } else if (periodType === 'SEMESTRIEL') {
+      const s = m < 6 ? 0 : 1;
+      start = new Date(Date.UTC(y, s * 6, 1));
+      end = new Date(Date.UTC(y, s * 6 + 6, 0));
+      prevStart = new Date(Date.UTC(y, (s - 1) * 6, 1));
+      prevEnd = new Date(Date.UTC(y, s * 6, 0));
+      periodLabel = `Semestre S${s + 1} ${y} (${iso(start)} au ${iso(end)})`;
+      title = `Rapport Financier Semestriel (S${s + 1} ${y})`;
+    } else {
+      start = new Date(Date.UTC(y, 0, 1));
+      end = new Date(Date.UTC(y, 11, 31));
+      prevStart = new Date(Date.UTC(y - 1, 0, 1));
+      prevEnd = new Date(Date.UTC(y - 1, 11, 31));
+      periodLabel = `Exercice Annuel ${y} (${iso(start)} au ${iso(end)})`;
+      title = `Rapport Financier & d'Audit Annuel (${y})`;
+    }
+
+    return {
+      startDate: iso(start),
+      endDate: iso(end),
+      prevStartDate: iso(prevStart),
+      prevEndDate: iso(prevEnd),
+      periodLabel,
+      title,
+    };
+  }
+
+  private summarizeEntriesRange(entries: any[], startDate: string, endDate: string) {
+    const inRange = entries.filter((e) => e.date && e.date >= startDate && e.date <= endDate);
+    let produits = 0;
+    let charges = 0;
+    let tvaCollectee = 0;
+    let tvaDeductible = 0;
+    let encaissements = 0;
+    let decaissements = 0;
+    const byJournal: Record<string, { count: number; volume: number }> = {};
+    const chargesByAccount: Record<string, { code: string; label: string; montant: number }> = {};
+    const produitsByAccount: Record<string, { code: string; label: string; montant: number }> = {};
+    const byMonth: Record<string, { ca: number; charges: number }> = {};
+
+    for (const entry of inRange) {
+      const j = entry.journalType || 'OD';
+      if (!byJournal[j]) byJournal[j] = { count: 0, volume: 0 };
+      byJournal[j].count += 1;
+      const monthKey = String(entry.date || '').substring(0, 7) || 'Autre';
+      if (!byMonth[monthKey]) byMonth[monthKey] = { ca: 0, charges: 0 };
+
+      for (const line of entry.lines || []) {
+        const code = String(line.accountCode || '');
+        const label = line.accountLabel || `Compte ${code}`;
+        const d = Number(line.debit) || 0;
+        const c = Number(line.credit) || 0;
+        byJournal[j].volume += d;
+
+        if (code.startsWith('7')) {
+          const net = c - d;
+          produits += net;
+          byMonth[monthKey].ca += net;
+          if (!produitsByAccount[code]) produitsByAccount[code] = { code, label, montant: 0 };
+          produitsByAccount[code].montant += net;
+        } else if (code.startsWith('6')) {
+          const net = d - c;
+          charges += net;
+          byMonth[monthKey].charges += net;
+          if (!chargesByAccount[code]) chargesByAccount[code] = { code, label, montant: 0 };
+          chargesByAccount[code].montant += net;
+        } else if (code.startsWith('443')) {
+          tvaCollectee += c - d;
+        } else if (code.startsWith('445')) {
+          tvaDeductible += d - c;
+        } else if (code.startsWith('52') || code.startsWith('55') || code.startsWith('57')) {
+          encaissements += d;
+          decaissements += c;
+        }
+      }
+    }
+
+    return {
+      nbEcritures: inRange.length,
+      chiffreAffaires: Math.round(produits),
+      charges: Math.round(charges),
+      resultatPeriode: Math.round(produits - charges),
+      margePct: produits > 0 ? Number((((produits - charges) / produits) * 100).toFixed(1)) : 0,
+      tvaCollectee: Math.round(tvaCollectee),
+      tvaDeductible: Math.round(tvaDeductible),
+      tvaNette: Math.round(tvaCollectee - tvaDeductible),
+      encaissements: Math.round(encaissements),
+      decaissements: Math.round(decaissements),
+      fluxNetTresorerie: Math.round(encaissements - decaissements),
+      repartitionJournaux: byJournal,
+      topProduits: Object.values(produitsByAccount).sort((a, b) => b.montant - a.montant).slice(0, 6),
+      topCharges: Object.values(chargesByAccount).sort((a, b) => b.montant - a.montant).slice(0, 8),
+      evolutionMensuelle: Object.entries(byMonth)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([mois, v]) => ({ mois, ca: Math.round(v.ca), charges: Math.round(v.charges), resultat: Math.round(v.ca - v.charges) })),
+      ecrituresMarquantes: inRange.slice(0, 12).map((e) => ({
+        numero: e.entryNumber,
+        date: e.date,
+        journal: e.journalType,
+        libelle: e.wording,
+        montant: Math.round((e.lines || []).reduce((s: number, l: any) => s + (Number(l.debit) || 0), 0)),
+      })),
+    };
+  }
+
+  private async buildFullCompanyContext(companyId: string) {
+    const [
+      company,
+      bilan,
+      compteDeResultat,
+      balanceGenerale,
+      budgetComparison,
+      treasuryAccounts,
+      cashflowForecast,
+      clientsRisk,
+      suppliersOverdue,
+      allEntries,
+      allInvoices,
+    ] = await Promise.all([
+      this.accountingService.getCompany?.(companyId).catch(() => null),
       this.reportsService.getBilan(companyId),
       this.reportsService.getCompteDeResultat(companyId),
       this.accountingService.getBalanceGenerale(companyId),
       this.budgetService.getComparison(companyId, new Date().getFullYear()),
+      this.treasuryAccountRepo.find({ where: { companyId } }),
+      this.getCashflowForecast(companyId).catch(() => null),
+      this.getClientsRiskAnalysis(companyId).catch(() => null),
+      this.getSuppliersOverdueAnalysis(companyId).catch(() => null),
+      this.accountingService.getJournalEntries?.(companyId).catch(() => []) ?? Promise.resolve([]),
+      this.invoiceRepo.find({ where: { companyId }, order: { date: 'DESC' }, take: 80 }).catch(() => []),
     ]);
 
-    const context = JSON.stringify({ bilan, compteDeResultat, balanceGenerale, budgetVsReel: budgetComparison });
-    
-    let personaPrompt = 'Tu es un assistant comptable pour une entreprise utilisant le référentiel SYSCOHADA (OHADA).';
-    
-    if (currentScreen === 'copilote_comptable') {
-      personaPrompt = 
-        "Tu es un expert comptable spécialisé dans le référentiel SYSCOHADA (OHADA). Ton rôle est d'assister l'utilisateur dans l'enregistrement de ses écritures, la codification comptable (classes 1 à 8), et le respect des principes comptables (coût historique, prudence, etc.). Explique clairement les schémas de comptabilisation.";
-    } else if (currentScreen === 'copilote_controleur') {
-      personaPrompt = 
-        "Tu es un contrôleur de gestion et auditeur de comptes de l'espace OHADA. Ton rôle est d'auditer la balance générale, de pointer les anomalies et d'évaluer le contrôle interne de l'entreprise. Concentre-toi sur la détection des déséquilibres, des omissions et des écritures atypiques.";
-    } else if (currentScreen === 'copilote_analyste') {
-      personaPrompt = 
-        "Tu es un analyste financier chevronné. Ton rôle est d'expliquer les soldes intermédiaires de gestion (SIG), d'analyser la structure du BFR (Besoin en Fonds de Roulement) et du FDR (Fonds de Roulement), et de commenter les ratios de rentabilité (EBITDA, ROE, ROA) et d'endettement.";
-    } else if (currentScreen === 'copilote_fiscaliste') {
-      personaPrompt = 
-        "Tu es un conseiller fiscal spécialisé dans l'espace OHADA (régime d'imposition, TVA standard à 18%, acomptes IS, etc.). Ton rôle est d'orienter l'utilisateur sur la conformité fiscale, les dates limites de déclaration, et les mécanismes de déductibilité.";
-    } else if (currentScreen === 'copilote_conseiller') {
-      personaPrompt = 
-        "Tu es le conseiller stratégique du dirigeant (CEO). Ton rôle est de synthétiser les données financières complexes en conseils de gestion simples, directs et orientés action (gestion du cash flow, urgence de recouvrement, réduction des charges d'exploitation, opportunités d'investissement).";
+    const activeBalance = balanceGenerale.filter(
+      (b) => Math.abs(Number(b.soldeDebiteur) || 0) > 0 || Math.abs(Number(b.soldeCrediteur) || 0) > 0,
+    );
+
+    const todayWindow = this.buildPeriodWindow('JOURNALIER');
+    const weekWindow = this.buildPeriodWindow('HEBDOMADAIRE');
+    const monthWindow = this.buildPeriodWindow('MENSUEL');
+
+    return {
+      company,
+      allEntries,
+      allInvoices,
+      snapshot: {
+        entreprise: company
+          ? {
+              nom: company.name,
+              formeJuridique: company.legalForm,
+              rccm: company.rccm,
+              nif: company.nif,
+              devise: company.currency || 'FCFA',
+              pays: company.country,
+              ville: company.city,
+              exerciceDebut: company.fiscalYearStart,
+              exerciceFin: company.fiscalYearEnd,
+            }
+          : null,
+        dateDuJour: new Date().toISOString().substring(0, 10),
+        bilan,
+        compteDeResultat,
+        balanceGenerale: activeBalance,
+        budgetVsReel: budgetComparison,
+        syntheseAujourdhui: this.summarizeEntriesRange(allEntries, todayWindow.startDate, todayWindow.endDate),
+        syntheseSemaine: this.summarizeEntriesRange(allEntries, weekWindow.startDate, weekWindow.endDate),
+        syntheseMois: this.summarizeEntriesRange(allEntries, monthWindow.startDate, monthWindow.endDate),
+        comptesTresorerie: treasuryAccounts.map((t) => ({
+          code: t.code,
+          nom: t.name,
+          type: t.type,
+          solde: Number(t.balance) || 0,
+          devise: t.currency || 'FCFA',
+        })),
+        previsionTresorerie: cashflowForecast
+          ? {
+              soldeActuel: cashflowForecast.soldeActuel,
+              horizon30: cashflowForecast.horizon30,
+              horizon60: cashflowForecast.horizon60,
+              horizon90: cashflowForecast.horizon90,
+            }
+          : null,
+        clientsRisque: clientsRisk?.clients?.filter((c) => c.outstandingTotal > 0).slice(0, 15) ?? [],
+        fournisseursEnRetard: suppliersOverdue?.suppliers?.filter((s) => s.outstandingTotal > 0).slice(0, 15) ?? [],
+        facturesRecentes: allInvoices.slice(0, 20).map((inv) => ({
+          numero: inv.invoiceNumber,
+          type: inv.type,
+          tiers: inv.tierName,
+          date: inv.date,
+          echeance: inv.dueDate,
+          totalTTC: Number(inv.totalTTC) || 0,
+          paye: Number(inv.amountPaid) || 0,
+          statut: inv.status,
+        })),
+      },
+    };
+  }
+
+  /** Génère un rapport financier & comptable périodique digne d'un cabinet d'expertise comptable. */
+  async generatePeriodicReport(
+    companyId: string,
+    periodType: ReportPeriodType,
+    referenceDate?: string,
+    focus?: string,
+  ) {
+    const window = this.buildPeriodWindow(periodType, referenceDate);
+    const { company, allEntries, allInvoices, snapshot } = await this.buildFullCompanyContext(companyId);
+
+    const periodData = this.summarizeEntriesRange(allEntries, window.startDate, window.endDate);
+    const previousData = this.summarizeEntriesRange(allEntries, window.prevStartDate, window.prevEndDate);
+    const periodInvoices = allInvoices.filter((inv) => inv.date && inv.date >= window.startDate && inv.date <= window.endDate);
+
+    const reportContext = JSON.stringify({
+      periodeDemandee: window,
+      donneesPeriode: periodData,
+      donneesPeriodePrecedente: previousData,
+      facturesDeLaPeriode: {
+        nombre: periodInvoices.length,
+        totalVentesTTC: Math.round(periodInvoices.filter((i) => i.type === 'VENTE').reduce((s, i) => s + (Number(i.totalTTC) || 0), 0)),
+        totalAchatsTTC: Math.round(periodInvoices.filter((i) => i.type === 'ACHAT').reduce((s, i) => s + (Number(i.totalTTC) || 0), 0)),
+        impayeesTTC: Math.round(periodInvoices.filter((i) => i.status !== 'PAYE' && i.status !== 'ANNULE').reduce((s, i) => s + Math.max(0, (Number(i.totalTTC) || 0) - (Number(i.amountPaid) || 0)), 0)),
+      },
+      cumulExerciceEtSituationGlobale: {
+        entreprise: snapshot.entreprise,
+        bilan: snapshot.bilan,
+        compteDeResultat: snapshot.compteDeResultat,
+        balanceGenerale: snapshot.balanceGenerale,
+        comptesTresorerie: snapshot.comptesTresorerie,
+        previsionTresorerie: snapshot.previsionTresorerie,
+        clientsRisque: snapshot.clientsRisque,
+        fournisseursEnRetard: snapshot.fournisseursEnRetard,
+        budgetVsReel: snapshot.budgetVsReel,
+      },
+    });
+
+    const systemInstruction = [
+      `Tu es l'Associé Directeur d'un Cabinet d'Expertise Comptable & Audit Financier de premier plan (niveau Big 4, référentiel SYSCOHADA Révisé / AUDCIF).`,
+      `Ta mission : rédiger un **${window.title}** complet, irréprochable, pédagogique, visuellement structuré et immédiatement présentable à la Direction Générale, aux associés ou à une banque.`,
+      '',
+      'STRUCTURE OBLIGATOIRE DU RAPPORT (EN MARKDOWN PROPRE) :',
+      '1. Commence par un bloc `kpi` (exactement 4 indicateurs majeurs au format JSON dans un bloc ```kpi ... ```) reflétant la période ou le cumul réel :',
+      '```kpi',
+      '[{"label":"Chiffre d\'Affaires","value":"... FCFA","sub":"Période / Cumul","tone":"emerald"},{"label":"Résultat Net","value":"... FCFA","sub":"Marge ... %","tone":"violet"},{"label":"Trésorerie Nette","value":"... FCFA","sub":"Banque + Caisse","tone":"blue"},{"label":"Position TVA","value":"... FCFA","sub":"Collectée vs Déductible","tone":"amber"}]',
+      '```',
+      '2. `## 1. Synthèse Exécutive & Appréciation Globale` : 3 à 4 phrases percutantes résumant la performance, la santé financière et le verdict global avec badge `[CONFORME]`, `[ATTENTION]` ou `[CRITIQUE]`.',
+      '3. `## 2. Performance Économique & Compte de Résultat` : tableau Markdown comparatif (`| Indicateur | Période (${window.periodLabel}) | Période Précédente | Cumul Exercice | Commentaire |`) + analyse claire des produits, charges et marges.',
+      '4. Insère un graphique ` ```chart ` au format JSON valide (barres comparatives CA / Charges / Résultat OU répartition des charges/journaux selon les chiffres réels disponibles) :',
+      '```chart',
+      '{"type":"bar","title":"Synthèse Performance Financière (FCFA)","unit":"FCFA","data":[{"label":"CA","value":0,"color":"#10B981"},{"label":"Charges","value":0,"color":"#F59E0B"},{"label":"Résultat","value":0,"color":"#6366F1"}]}',
+      '```',
+      '5. `## 3. Situation de Trésorerie & Flux de la Période` : tableau des comptes de trésorerie (`521`, `571`, `552`), flux encaissés/décaissés, prévision 30/60/90 jours + si plusieurs comptes existent un second graphique ` ```chart ` (`type: "donut"` ou `"bar"`).',
+      '6. `## 4. Suivi Commercial, Clients & Fournisseurs` : état de facturation, créances clients à risque, dettes fournisseurs échues et impact BFR.',
+      '7. `## 5. Situation Fiscale & Conformité SYSCOHADA` : TVA collectée (`443`), TVA récupérable (`445`), TVA nette (`444`), points d’audit comptable (soldes inversés, caisse créditrice, comptes `541`, amortissements sans brut, etc.).',
+      '8. `## 6. Points de Vigilance & Plan d’Action Prioritaire` : tableau d’actions (`| Priorité | Anomalie / Enjeu | Action Recommandée & Écriture SYSCOHADA | Échéance |`).',
+      '9. Termine par un encadré `> **Conclusion du Cabinet :** ...`',
+      '',
+      'RÈGLES STRICTES :',
+      '- Utilise UNIQUEMENT les chiffres réels du JSON fourni. Si la période exacte compte 0 écriture, indique-le honnêtement dans la synthèse de la période PUIS développe l’analyse complète sur le cumul de l’exercice afin que le rapport reste pleinement utile.',
+      '- Formate les montants en FCFA avec séparateurs de milliers (ex: `238 500 FCFA`), mets les numéros de comptes entre backticks (ex: `571`, `601`).',
+      '- Les valeurs numériques dans les blocs ```chart doivent être des nombres purs (ex: `238500`, pas de chaînes de texte).',
+      '',
+      `Données comptables et financières réelles :\n${reportContext}`,
+    ].join('\n');
+
+    const prompt = focus?.trim()
+      ? `Rédige le ${window.title} pour la période « ${window.periodLabel} ». Axe / consigne particulière de l'utilisateur : ${focus.trim()}`
+      : `Rédige le ${window.title} complet et détaillé pour la période « ${window.periodLabel} ».`;
+
+    let markdown: string;
+    try {
+      markdown = await this.aiProvider.generateText(prompt, systemInstruction);
+    } catch (error) {
+      this.logger.warn(
+        `Fallback moteur analytique local pour le rapport ${periodType} suite à indisponibilité Gemini : ${error instanceof Error ? error.message : String(error)}`,
+      );
+      markdown = this.buildLocalPeriodicReportMarkdown({
+        window,
+        company,
+        periodData,
+        previousData,
+        periodInvoices,
+        snapshot,
+      });
     }
 
-    const screenHint = currentScreen && !currentScreen.startsWith('copilote_')
-      ? `\n\nL'utilisateur consulte actuellement l'écran : "${currentScreen}". Privilégie une réponse pertinente pour ce contexte si la question est ambiguë.` 
-      : '';
+    return {
+      title: window.title,
+      subtitle: company?.name ? `${company.name} — Référentiel SYSCOHADA Révisé` : 'Rapport Financier SYSCOHADA Révisé',
+      periodType,
+      periodLabel: window.periodLabel,
+      startDate: window.startDate,
+      endDate: window.endDate,
+      generatedAt: new Date().toISOString(),
+      companyName: company?.name || 'Entreprise',
+      markdown,
+    };
+  }
+
+  private detectRequestedPeriod(question: string): ReportPeriodType | null {
+    const q = (question || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (!/\b(rapport|bilan periodique|synthese|reporting|compte rendu)\b/.test(q)) {
+      return null;
+    }
+    if (/\b(journalier|quotidien|du jour|d'aujourd'hui|aujourd'hui)\b/.test(q)) return 'JOURNALIER';
+    if (/\b(hebdomadaire|de la semaine|semaine)\b/.test(q)) return 'HEBDOMADAIRE';
+    if (/\b(mensuel|du mois|mois)\b/.test(q)) return 'MENSUEL';
+    if (/\b(trimestriel|du trimestre|trimestre)\b/.test(q)) return 'TRIMESTRIEL';
+    if (/\b(semestriel|du semestre|semestre)\b/.test(q)) return 'SEMESTRIEL';
+    if (/\b(annuel|de l'annee|annee|exercice complet)\b/.test(q)) return 'ANNUEL';
+    return null;
+  }
+
+  private buildLocalPeriodicReportMarkdown(ctx: {
+    window: { title: string; periodLabel: string; startDate: string; endDate: string };
+    company: any;
+    periodData: ReturnType<AiService['summarizeEntriesRange']>;
+    previousData: ReturnType<AiService['summarizeEntriesRange']>;
+    periodInvoices: any[];
+    snapshot: any;
+  }): string {
+    const { window, company, periodData, previousData, periodInvoices, snapshot } = ctx;
+    const fmt = (v: number) =>
+      `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(Number(v) || 0)).replace(/[\u00A0\u202F]/g, ' ')} FCFA`;
+
+    const cr = snapshot.compteDeResultat || {};
+    const cumulCA = Math.round(Number(cr.totalProduits || cr.chiffreAffaires || 0));
+    const cumulCharges = Math.round(Number(cr.totalCharges || 0));
+    const cumulResultat = Math.round(Number(cr.resultatNet ?? cumulCA - cumulCharges));
+    const cumulMarge = cumulCA > 0 ? ((cumulResultat / cumulCA) * 100).toFixed(1) : '0.0';
+
+    const tresoAccounts: Array<{ code: string; name: string; type: string; solde: number }> =
+      snapshot.comptesTresorerie || [];
+    const totalTreso = Math.round(tresoAccounts.reduce((s, a) => s + (Number(a.solde) || 0), 0));
+    const balanceRows: Array<{ code: string; intitule: string; solde: number }> = snapshot.balanceGenerale || [];
+
+    const tvaCollecteeCumul = Math.round(
+      balanceRows.filter((b) => String(b.code).startsWith('443')).reduce((s, b) => s + Math.abs(Number(b.solde) || 0), 0),
+    );
+    const tvaDeductibleCumul = Math.round(
+      balanceRows.filter((b) => String(b.code).startsWith('445')).reduce((s, b) => s + Math.abs(Number(b.solde) || 0), 0),
+    );
+    const tvaNetteCumul = tvaCollecteeCumul - tvaDeductibleCumul;
+
+    const kpis = [
+      {
+        label: 'CA Cumul Exercice',
+        value: fmt(cumulCA),
+        sub: `Période : ${fmt(periodData.chiffreAffaires)}`,
+        tone: 'emerald',
+      },
+      {
+        label: 'Résultat Net Cumulé',
+        value: fmt(cumulResultat),
+        sub: `Marge nette : ${cumulMarge} %`,
+        tone: cumulResultat >= 0 ? 'violet' : 'rose',
+      },
+      {
+        label: 'Trésorerie Nette',
+        value: fmt(totalTreso),
+        sub: `${tresoAccounts.length} compte(s) actif(s)`,
+        tone: totalTreso >= 0 ? 'blue' : 'rose',
+      },
+      {
+        label: 'Position TVA Nette',
+        value: fmt(tvaNetteCumul),
+        sub: tvaNetteCumul >= 0 ? 'TVA à reverser' : 'Crédit de TVA',
+        tone: 'amber',
+      },
+    ];
+
+    const verdictBadge = totalTreso < 0 || cumulResultat < 0 ? '[ATTENTION]' : '[CONFORME]';
+    const perfChart = {
+      type: 'bar',
+      title: 'Synthèse Financière Cumulée de l’Exercice (FCFA)',
+      unit: 'FCFA',
+      data: [
+        { label: "Chiffre d'affaires", value: cumulCA, color: '#059669' },
+        { label: 'Total Charges', value: cumulCharges, color: '#D97706' },
+        { label: 'Résultat Net', value: cumulResultat, color: cumulResultat >= 0 ? '#6D28D9' : '#E11D48' },
+        { label: 'Trésorerie Nette', value: totalTreso, color: totalTreso >= 0 ? '#2563EB' : '#E11D48' },
+      ],
+    };
+
+    const tresoRows =
+      tresoAccounts.length > 0
+        ? tresoAccounts
+            .map(
+              (a) =>
+                `| \`${a.code}\` | ${a.name} | ${a.type} | ${fmt(a.solde)} | ${a.solde < 0 ? '[CRITIQUE] Solde négatif' : '[CONFORME]'} |`,
+            )
+            .join('\n')
+        : '| — | Aucun compte de trésorerie configuré | — | 0 FCFA | [ATTENTION] |';
+
+    const chargesChartData = (periodData.topCharges.length > 0
+      ? periodData.topCharges
+      : balanceRows
+          .filter((b) => String(b.code).startsWith('6') && Math.abs(Number(b.solde) || 0) > 0)
+          .sort((a, b) => Math.abs(b.solde) - Math.abs(a.solde))
+          .slice(0, 6)
+          .map((b) => ({ code: b.code, label: b.intitule, montant: Math.abs(Number(b.solde) || 0) }))
+    ).map((c) => ({ label: `${c.code} ${c.label}`.slice(0, 28), value: Math.round(c.montant) }));
+
+    const chargesChartBlock =
+      chargesChartData.length > 0
+        ? `\n\`\`\`chart\n${JSON.stringify({
+            type: 'donut',
+            title: 'Répartition des Principaux Postes de Charges (FCFA)',
+            unit: 'FCFA',
+            data: chargesChartData,
+          })}\n\`\`\`\n`
+        : '';
+
+    const anomalies: string[] = [];
+    tresoAccounts.forEach((a) => {
+      if (a.solde < 0) {
+        anomalies.push(
+          `| [CRITIQUE] | Compte \`${a.code}\` (${a.name}) créditeur (${fmt(a.solde)}) | Vérifier les encaissements non enregistrés ou le découvert autorisé et passer les écritures de régularisation. | Immédiat (48h) |`,
+        );
+      }
+    });
+    if (tvaNetteCumul > 0) {
+      anomalies.push(
+        `| [ATTENTION] | TVA nette exigible de ${fmt(tvaNetteCumul)} | Préparer la déclaration mensuelle de TVA (comptes \`443\`, \`445\`, \`444\`) et provisionner le règlement. | Avant le 15 du mois |`,
+      );
+    }
+    if (anomalies.length === 0) {
+      anomalies.push(
+        '| [CONFORME] | Équilibre comptable général vérifié | Poursuivre le lettrage mensuel des tiers (`411` / `401`) et le rapprochement bancaire (`521`). | Mensuel |',
+      );
+    }
+
+    return [
+      `# ${window.title} — ${company?.name || 'Entreprise'}`,
+      '',
+      '```kpi',
+      JSON.stringify(kpis),
+      '```',
+      '',
+      '## 1. Synthèse Exécutive & Appréciation Globale',
+      `Sur la période **${window.periodLabel}** (${window.startDate} au ${window.endDate}), la comptabilité enregistre **${periodData.nbEcritures} écriture(s)** pour un chiffre d'affaires de **${fmt(periodData.chiffreAffaires)}** et **${fmt(periodData.charges)}** de charges. En cumul depuis le début de l'exercice, le chiffre d'affaires s'établit à **${fmt(cumulCA)}** pour un résultat net provisoire de **${fmt(cumulResultat)}** (marge de **${cumulMarge} %**) et une trésorerie globale de **${fmt(totalTreso)}** ${verdictBadge}.`,
+      '',
+      '## 2. Performance Économique & Compte de Résultat',
+      `| Indicateur | Période (${window.periodLabel}) | Période Précédente | Cumul Exercice |`,
+      '| :--- | ---: | ---: | ---: |',
+      `| Écritures comptabilisées | ${periodData.nbEcritures} | ${previousData.nbEcritures} | — |`,
+      `| Produits / Chiffre d'affaires (Classe 7) | ${fmt(periodData.chiffreAffaires)} | ${fmt(previousData.chiffreAffaires)} | ${fmt(cumulCA)} |`,
+      `| Charges d'exploitation & diverses (Classe 6) | ${fmt(periodData.charges)} | ${fmt(previousData.charges)} | ${fmt(cumulCharges)} |`,
+      `| **Résultat Net** | **${fmt(periodData.resultatPeriode)}** | **${fmt(previousData.resultatPeriode)}** | **${fmt(cumulResultat)}** |`,
+      `| Encaissements (Classe 5) | ${fmt(periodData.encaissements)} | ${fmt(previousData.encaissements)} | — |`,
+      `| Décaissements (Classe 5) | ${fmt(periodData.decaissements)} | ${fmt(previousData.decaissements)} | — |`,
+      '',
+      '```chart',
+      JSON.stringify(perfChart),
+      '```',
+      chargesChartBlock,
+      '## 3. Situation de Trésorerie & Liquidité',
+      '| Compte | Intitulé | Type | Solde Actuel | Appréciation |',
+      '| :--- | :--- | :--- | ---: | :--- |',
+      tresoRows,
+      `| **TOTAL** | **Trésorerie Globale Nette** | — | **${fmt(totalTreso)}** | ${totalTreso >= 0 ? '[CONFORME]' : '[ATTENTION]'} |`,
+      '',
+      '## 4. Suivi Commercial, Facturation & Position Fiscale',
+      `- **Factures émises/reçues sur la période :** ${periodInvoices.length} pièce(s).`,
+      `- **TVA Collectée cumulée (\`443\`) :** ${fmt(tvaCollecteeCumul)} · **TVA Déductible (\`445\`) :** ${fmt(tvaDeductibleCumul)} · **Position Nette (\`444\`) :** **${fmt(tvaNetteCumul)}**.`,
+      `- **Comptes actifs en balance générale :** ${balanceRows.length} compte(s) mouvementé(s).`,
+      '',
+      '## 5. Points de Vigilance & Plan d’Action Prioritaire',
+      '| Priorité | Enjeu / Point Audité | Action Recommandée (SYSCOHADA) | Échéance |',
+      '| :--- | :--- | :--- | :--- |',
+      ...anomalies,
+      '',
+      `> **Conclusion du Cabinet :** Ce rapport a été consolidé en temps réel à partir des écritures certifiées de **${company?.name || 'votre entreprise'}** (référentiel SYSCOHADA Révisé). Vous pouvez le télécharger immédiatement en **PDF**, **Word** ou **Excel** via la barre d'actions ci-dessous.`,
+    ].join('\n');
+  }
+
+  /** Agent IA conversationnel polyvalent (style Claude / ChatGPT) connecté en direct aux données réelles de l'entreprise. */
+  async chat(
+    companyId: string,
+    question: string,
+    currentScreen?: string,
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>,
+    attachment?: ChatAttachmentDto,
+  ): Promise<string> {
+    // Détection intelligente d'une demande de rapport périodique formulée dans le chat
+    if (!attachment?.base64) {
+      const requestedPeriod = this.detectRequestedPeriod(question);
+      if (requestedPeriod) {
+        const report = await this.generatePeriodicReport(companyId, requestedPeriod, undefined, question);
+        return report.markdown;
+      }
+    }
+
+    const { snapshot } = await this.buildFullCompanyContext(companyId);
+    const context = JSON.stringify(snapshot);
+
+    let personaPrompt =
+      "Tu es l'Agent IA Financier, Comptable et Stratégique personnel du dirigeant (équivalent d'un cabinet d'expertise comptable + DAF + conseiller polyvalent, avec la clarté, l'intelligence et la polyvalence de Claude et ChatGPT).";
+
+    if (currentScreen === 'copilote_comptable') {
+      personaPrompt =
+        "Tu es un Expert-Comptable Diplômé spécialiste du SYSCOHADA Révisé (AUDCIF, Classes 1 à 9). " +
+        "Tu assistes l'équipe sur toute question comptable : imputations (Caisse = `571`, jamais `541` ; Banque = `521` ; Mobile Money = `552` ; Clients = `411` ; Fournisseurs = `401` ; Personnel dû = `422`), schémas d'écritures en partie double, TVA, amortissements, inventaire et révision.";
+    } else if (currentScreen === 'copilote_controleur') {
+      personaPrompt =
+        "Tu es un Commissaire aux Comptes, Auditeur Financier et Contrôleur de Gestion Senior OHADA. " +
+        "Tu audites la balance générale, le bilan, la trésorerie et les comptes de tiers pour détecter les anomalies (soldes inversés, caisse créditrice, stock négatif, amortissements sans brut, créances échues, dérives budgétaires), qualifier leur gravité (`[CRITIQUE]`, `[ATTENTION]`, `[CONFORME]`) et proposer des écritures de régularisation concrètes.";
+    } else if (currentScreen === 'copilote_analyste') {
+      personaPrompt =
+        "Tu es un Analyste Financier Senior (DAF / Conseil zone OHADA). " +
+        "Tu décryptes les SIG (Marge, VA, EBE, RE, Résultat Financier, Résultat Net), le BFR / FDR / Trésorerie Nette, les ratios et les écarts Budget vs Réel avec graphiques et tableaux comparatifs.";
+    } else if (currentScreen === 'copilote_fiscaliste') {
+      personaPrompt =
+        "Tu es un Conseil Fiscal Senior en zone OHADA (CEMAC / UEMOA). " +
+        "Tu analyses la TVA (`443` vs `445`, TVA nette `444`), l'IS / IMF (`891` / `895`), les retenues à la source (`447`), la déductibilité, les risques de contrôle fiscal et les échéances DSF.";
+    } else if (currentScreen === 'copilote_conseiller') {
+      personaPrompt =
+        "Tu es le Conseiller Stratégique Senior du Dirigeant (CEO / DG). " +
+        "Tu transformes les données en décisions claires : cash-flow 30/60/90j, recouvrement, maîtrise des charges, négociation bancaire, rédaction de courriers/notes de direction et plan d'action.";
+    }
+
+    const screenHint =
+      currentScreen && !currentScreen.startsWith('copilote_')
+        ? `\n- Contexte d'écran actuel : « ${currentScreen} ». Tiens-en compte si la demande y fait référence.`
+        : '';
+
+    const formattingGuide = [
+      'CAPACITÉS & POSTURE D’AGENT POLYVALENT :',
+      '- Tu peux répondre à TOUTE demande de l’utilisateur : rapports (journalier, hebdomadaire, mensuel, trimestriel, semestriel, annuel), audits de comptes, schémas d’écritures SYSCOHADA, fiscalité OHADA, analyse financière, rédaction d’emails/notes/courriers/relances clients, formules Excel, conseils juridiques/gestion, explications pédagogiques ou analyse d’un fichier joint.',
+      '- Lorsque la question concerne les chiffres de l’entreprise, appuie-toi EXCLUSIVEMENT sur les données JSON réelles ci-dessous (sans jamais inventer un chiffre). Si une donnée de l’entreprise est absente ou à zéro, dis-le clairement tout en restant constructif.',
+      '- Lorsque la question est générale (méthode comptable, modèle de courrier, explication de norme OHADA, stratégie, formule Excel…), réponds librement et de façon complète et experte.',
+      '',
+      'PRÉSENTATION PROFESSIONNELLE (IMPÉRATIVE) :',
+      '- Rédige en français impeccable, clair, structuré, pédagogique et facile à lire.',
+      '- Utilise des titres `##` et `###`, des listes aérées (`- **Point clé :** ...`), des **tableaux Markdown** propres pour tout chiffre, comparatif ou écriture comptable, des numéros de comptes entre backticks (`571`, `601`) et des badges `[CRITIQUE]`, `[ATTENTION]`, `[CONFORME]` quand pertinent.',
+      '- Pour les rapports périodiques ou analyses chiffrées riches, n’hésite pas à inclure un bloc ` ```kpi ` (cartes d’indicateurs clés JSON) et/ou un bloc ` ```chart ` (`type: "bar"` ou `"donut"` avec des valeurs numériques réelles) afin d’offrir une présentation graphique digne d’un cabinet d’expert-comptable :',
+      '  Exemple KPI : ```kpi [{"label":"Trésorerie","value":"1 250 000 FCFA","sub":"Banque + Caisse","tone":"emerald"}] ```',
+      '  Exemple Chart : ```chart {"type":"bar","title":"Comparatif (FCFA)","unit":"FCFA","data":[{"label":"Produits","value":500000,"color":"#10B981"},{"label":"Charges","value":300000,"color":"#F59E0B"}]} ```',
+      '- Termine si utile par un encadré `> **Recommandation / Prochaine étape :** ...`',
+    ].join('\n');
 
     const systemInstruction =
-      `${personaPrompt} ` +
-      "Réponds UNIQUEMENT à partir des données JSON fournies ci-dessous, qui reflètent l'état réel et à jour de la comptabilité de l'entreprise. " +
-      "N'invente JAMAIS un chiffre absent de ces données. Si la question porte sur une donnée absente, dis-le clairement plutôt que d'estimer. " +
-      `Réponds en français, de façon concise.${screenHint}\n\nDonnées réelles de l'entreprise :\n${context}`;
+      `${personaPrompt}\n\n` +
+      `${formattingGuide}${screenHint}\n\n` +
+      `Données financières réelles et à jour de l'entreprise (JSON) :\n${context}`;
 
-    return this.aiProvider.generateText(question, systemInstruction);
+    const recentHistory = (history || [])
+      .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string' && h.content.trim())
+      .slice(-10);
+
+    const promptWithHistory =
+      recentHistory.length > 0
+        ? `Historique récent de la conversation :\n${recentHistory
+            .map((h) => `${h.role === 'user' ? 'Utilisateur' : 'Agent IA'} : ${h.content.slice(0, 1800)}`)
+            .join('\n\n')}\n\nNouvelle demande de l'utilisateur :\n${question}`
+        : question;
+
+    if (attachment?.base64 && attachment?.mimeType && this.aiProvider.generateTextFromFile) {
+      const filePrompt =
+        `Pièce jointe fournie par l'utilisateur : "${attachment.name}" (${attachment.mimeType}).\n` +
+        `${promptWithHistory}`;
+      return this.aiProvider.generateTextFromFile(
+        filePrompt,
+        attachment.base64,
+        attachment.mimeType,
+        systemInstruction,
+      );
+    }
+
+    return this.aiProvider.generateText(promptWithHistory, systemInstruction);
   }
 
   /** Prévision de trésorerie 30/60/90 jours à partir des échéances réelles des factures non soldées. */

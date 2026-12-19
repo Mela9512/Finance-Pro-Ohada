@@ -40,22 +40,19 @@ async function seed() {
     console.log('Société déjà existante, non recréée.');
   }
 
-  const existingAccountsCount = await accountRepo.count();
-  if (existingAccountsCount === 0) {
-    const accounts = SYSCOHADA_PLAN_COMPTABLE.map((acc) =>
-      accountRepo.create({
-        code: acc.code,
-        label: acc.label,
-        category: acc.category,
-        type: acc.type,
-        classNum: acc.classNum,
-      }),
-    );
-    await accountRepo.save(accounts);
-    console.log(`Plan comptable SYSCOHADA inséré : ${accounts.length} comptes.`);
-  } else {
-    console.log('Plan comptable déjà présent, non réinséré.');
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < SYSCOHADA_PLAN_COMPTABLE.length; i += CHUNK_SIZE) {
+    const chunk = SYSCOHADA_PLAN_COMPTABLE.slice(i, i + CHUNK_SIZE).map((acc) => ({
+      code: acc.code,
+      label: acc.label,
+      category: acc.category,
+      type: acc.type,
+      classNum: acc.classNum,
+      isActive: true,
+    }));
+    await accountRepo.upsert(chunk, ['code']);
   }
+  console.log(`Plan comptable SYSCOHADA synchronisé : ${SYSCOHADA_PLAN_COMPTABLE.length} comptes.`);
 
   const demoUsers: Array<{ email: string; name: string; role: 'ADMIN' | 'COMPTABLE' | 'GESTIONNAIRE' | 'LECTEUR' }> = [
     { email: 'admin@financepro.ci', name: 'Alain KOUASSI', role: 'ADMIN' },
@@ -191,7 +188,7 @@ async function seed() {
         companyId: company.id,
       }),
       treasuryRepo.create({
-        code: '541001',
+        code: '571001',
         name: 'Caisse Principale Siège',
         type: 'CAISSE',
         currency: 'XAF',
@@ -199,7 +196,7 @@ async function seed() {
         companyId: company.id,
       }),
       treasuryRepo.create({
-        code: '571001',
+        code: '552001',
         name: 'MTN Mobile Money Pro',
         type: 'MOBILE_MONEY',
         accountNumber: '+242066123456',

@@ -59,12 +59,49 @@ export class InvoicingService {
     invoice.status = 'VALIDE';
     await this.invoiceRepo.save(invoice);
 
-    const debitAccount = invoice.type === 'VENTE' ? '411' : '401';
-    const creditAccount = invoice.type === 'VENTE' ? '701' : '601';
-    const journalType = invoice.type === 'VENTE' ? 'VENTES' : 'ACHATS';
-    const year = new Date(invoice.date).getFullYear();
+    const isAchat = invoice.type === 'ACHAT';
+    const isAvoir = invoice.type === 'AVOIR';
+    const journalType = isAchat ? 'ACHATS' : 'VENTES';
+    const prefix = isAchat ? 'AC' : 'VT';
+
+    const isoMatch = (invoice.date || '').match(/^(\d{4})-/);
+    const year = isoMatch ? Number(isoMatch[1]) : new Date().getFullYear();
     const seqNumber = await this.sequenceService.next(companyId, `${journalType}-${year}`);
-    const entryNumber = `${journalType === 'VENTES' ? 'VT' : 'AC'}-${year}-${String(seqNumber).padStart(4, '0')}`;
+    const entryNumber = `${prefix}-${year}-${String(seqNumber).padStart(4, '0')}`;
+
+    const ht = Number(invoice.subtotalHT) || 0;
+    const tva = Number(invoice.totalTVA) || 0;
+    const air = Number(invoice.totalAIR) || 0;
+    const ttc = Number(invoice.totalTTC) || Math.round((ht + tva) * 100) / 100;
+    const netTier = Math.round((ttc - air) * 100) / 100;
+
+    const lines: Array<{ accountCode: string; accountLabel: string; debit: number; credit: number }> = [];
+
+    if (isAchat) {
+      lines.push({ accountCode: '601', accountLabel: 'Achats de marchandises / charges HT', debit: ht, credit: 0 });
+      if (tva > 0) {
+        lines.push({ accountCode: '445', accountLabel: 'État, TVA récupérable sur achats', debit: tva, credit: 0 });
+      }
+      lines.push({ accountCode: '401', accountLabel: `Fournisseur — ${invoice.tierName}`, debit: 0, credit: netTier });
+      if (air > 0) {
+        lines.push({ accountCode: '447', accountLabel: 'État, Retenue à la source (AIR)', debit: 0, credit: air });
+      }
+    } else if (isAvoir) {
+      lines.push({ accountCode: '701', accountLabel: 'Ventes de marchandises (Avoir HT)', debit: ht, credit: 0 });
+      if (tva > 0) {
+        lines.push({ accountCode: '443', accountLabel: 'État, TVA facturée sur ventes (Avoir)', debit: tva, credit: 0 });
+      }
+      lines.push({ accountCode: '411', accountLabel: `Client — ${invoice.tierName}`, debit: 0, credit: ttc });
+    } else {
+      lines.push({ accountCode: '411', accountLabel: `Client — ${invoice.tierName}`, debit: netTier, credit: 0 });
+      if (air > 0) {
+        lines.push({ accountCode: '447', accountLabel: 'État, Acompte / Retenue AIR précomptée', debit: air, credit: 0 });
+      }
+      lines.push({ accountCode: '701', accountLabel: 'Ventes de marchandises / prestations HT', debit: 0, credit: ht });
+      if (tva > 0) {
+        lines.push({ accountCode: '443', accountLabel: 'État, TVA facturée sur ventes', debit: 0, credit: tva });
+      }
+    }
 
     const entry = this.entryRepo.create({
       entryNumber,
@@ -75,16 +112,7 @@ export class InvoicingService {
       isValidated: true,
       createdBy: userId,
       companyId,
-      lines: [
-        { accountCode: debitAccount, accountLabel: invoice.tierName, debit: invoice.totalTTC, credit: 0 } as any,
-        { accountCode: creditAccount, accountLabel: "Chiffre d'affaires / Charges", debit: 0, credit: invoice.subtotalHT } as any,
-        {
-          accountCode: invoice.type === 'VENTE' ? '443' : '445',
-          accountLabel: 'TVA Facturée/Récupérable',
-          debit: 0,
-          credit: invoice.totalTVA,
-        } as any,
-      ],
+      lines: lines as any,
     });
     await this.entryRepo.save(entry);
 

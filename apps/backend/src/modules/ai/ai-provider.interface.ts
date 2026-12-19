@@ -6,6 +6,12 @@ export const AI_PROVIDER = 'AI_PROVIDER';
  */
 export interface AiProvider {
   generateText(prompt: string, systemInstruction?: string): Promise<string>;
+  generateTextFromFile?(
+    prompt: string,
+    fileBase64: string,
+    mimeType: string,
+    systemInstruction?: string,
+  ): Promise<string>;
   generateJson<T>(prompt: string, schema: Record<string, unknown>, systemInstruction?: string): Promise<T>;
   generateJsonFromFile<T>(
     prompt: string,

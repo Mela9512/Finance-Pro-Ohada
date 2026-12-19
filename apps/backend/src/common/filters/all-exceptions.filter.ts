@@ -26,11 +26,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       : undefined;
     const hasValidRawStatus = typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 600;
 
+    const errMsg = exception instanceof Error ? exception.message : String(exception ?? '');
+    const isTransientDbError =
+      !isHttpException &&
+      /EMAXCONNSESSION|max clients reached|too many clients|ECONNRESET|ETIMEDOUT|Connection terminated unexpectedly/i.test(
+        errMsg,
+      );
+
     const status = isHttpException
       ? exception.getStatus()
       : hasValidRawStatus
         ? (rawStatus as number)
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : isTransientDbError
+          ? HttpStatus.SERVICE_UNAVAILABLE
+          : HttpStatus.INTERNAL_SERVER_ERROR;
 
     let message: string | string[];
     let error: string;
@@ -47,6 +56,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else if (hasValidRawStatus && exception instanceof Error) {
       message = exception.message;
       error = exception.name;
+    } else if (isTransientDbError) {
+      message = 'Base de données momentanément occupée. Veuillez réessayer dans une seconde.';
+      error = 'Service Unavailable';
     } else {
       // Erreur non prévue (bug, échec DB, etc.) : jamais exposer le détail interne au client.
       message = 'Une erreur interne est survenue';

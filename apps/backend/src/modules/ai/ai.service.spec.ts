@@ -291,4 +291,32 @@ describe('AiService', () => {
       expect(result.suggestedAmount).toBe(0);
     });
   });
+
+  describe('suggestEntryPattern', () => {
+    it('normalise le journal, corrige 541 en 571 pour la caisse et ramène les codes longs au plan comptable', async () => {
+      accountRepo.find.mockResolvedValue([
+        { code: '601', label: 'Achats de marchandises' },
+        { code: '571', label: 'Caisse' },
+      ]);
+      aiProvider.generateJson.mockResolvedValue({
+        journalType: 'Caisse',
+        wording: 'Achat de marchandises en espece',
+        lines: [
+          { accountCode: '601000', accountLabel: 'Achats', debit: 200000, credit: 0 },
+          { accountCode: '541', accountLabel: 'Caisse', debit: 0, credit: 200000 },
+        ],
+        explanation: 'Achat réglé en espèces via le compte 541.',
+      });
+
+      const result = await service.suggestEntryPattern('company-1', 'Achat de marchandises en espece', 200000);
+
+      expect(result.journalType).toBe('CAISSE');
+      expect(result.lines).toEqual([
+        { accountCode: '601', accountLabel: 'Achats de marchandises', debit: 200000, credit: 0 },
+        { accountCode: '571', accountLabel: 'Caisse', debit: 0, credit: 200000 },
+      ]);
+      expect(result.explanation).toContain('571');
+      expect(result.explanation).not.toContain('541');
+    });
+  });
 });

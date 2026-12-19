@@ -1,0 +1,718 @@
+import { api } from '../services/api';
+import { ModuleId } from '../components/Sidebar';
+
+export type WorkPosteId =
+  | 'dirigeant'
+  | 'comptable'
+  | 'tresorier'
+  | 'fiscaliste'
+  | 'cabinet'
+  | 'commercial'
+  | 'stocks'
+  | 'rh'
+  | 'controleur'
+  | 'admin';
+
+export interface WorkPosteTask {
+  id: string;
+  title: string;
+  detail: string;
+  severity: 'critical' | 'warning' | 'info';
+  module: ModuleId;
+  subTab?: any;
+}
+
+export interface WorkPosteConfig {
+  id: WorkPosteId;
+  code: string;
+  label: string;
+  shortDesc: string;
+  defaultModule: ModuleId;
+  defaultSubTab?: any;
+  aiContextLabel: string;
+  categoryOrder: string[];
+  accentBg: string;
+  accentText: string;
+}
+
+export const WORK_POSTES: WorkPosteConfig[] = [
+  {
+    id: 'dirigeant',
+    code: 'DIR',
+    label: 'Dirigeant',
+    shortDesc: 'Pilotage exécutif, KPIs, marges & décisions stratégiques',
+    defaultModule: 'dashboard',
+    aiContextLabel: 'Poste Dirigeant (CEO / DG)',
+    categoryOrder: ['PILOTAGE', 'INTELLIGENCE', 'TRÉSORERIE', 'GESTION', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'CONFORMITÉ'],
+    accentBg: 'bg-indigo-500/20',
+    accentText: 'text-indigo-200',
+  },
+  {
+    id: 'comptable',
+    code: 'CPT',
+    label: 'Comptable',
+    shortDesc: 'Saisie SYSCOHADA, journaux, balance, lettrage & pièces',
+    defaultModule: 'accounting',
+    defaultSubTab: 'dashboard',
+    aiContextLabel: 'Poste Comptable SYSCOHADA',
+    categoryOrder: ['COMPTABILITÉ', 'GESTION', 'DOCUMENTS', 'TRÉSORERIE', 'FISCALITÉ', 'PILOTAGE', 'INTELLIGENCE', 'CONFORMITÉ'],
+    accentBg: 'bg-blue-500/20',
+    accentText: 'text-blue-200',
+  },
+  {
+    id: 'tresorier',
+    code: 'TRS',
+    label: 'Trésorier',
+    shortDesc: 'Banques, caisses, cash-flow 30/60/90j & recouvrement',
+    defaultModule: 'treasury',
+    defaultSubTab: 2,
+    aiContextLabel: 'Poste Trésorier & Cash Management',
+    categoryOrder: ['TRÉSORERIE', 'GESTION', 'PILOTAGE', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'INTELLIGENCE', 'CONFORMITÉ'],
+    accentBg: 'bg-emerald-500/20',
+    accentText: 'text-emerald-200',
+  },
+  {
+    id: 'fiscaliste',
+    code: 'FIS',
+    label: 'Fiscaliste',
+    shortDesc: 'Déclarations TVA, AIR, IS/IMF, calendrier fiscal & DSF',
+    defaultModule: 'fiscalite',
+    defaultSubTab: 1,
+    aiContextLabel: 'Poste Fiscaliste OHADA',
+    categoryOrder: ['FISCALITÉ', 'COMPTABILITÉ', 'CONFORMITÉ', 'DOCUMENTS', 'PILOTAGE', 'TRÉSORERIE', 'GESTION', 'INTELLIGENCE'],
+    accentBg: 'bg-amber-500/20',
+    accentText: 'text-amber-200',
+  },
+  {
+    id: 'cabinet',
+    code: 'CAB',
+    label: 'Cabinet (externe)',
+    shortDesc: 'Révision comptable, piste d’audit, contrôles & états OHADA',
+    defaultModule: 'audit',
+    aiContextLabel: 'Poste Cabinet d’Expertise Comptable (Externe)',
+    categoryOrder: ['CONFORMITÉ', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'PILOTAGE', 'TRÉSORERIE', 'GESTION', 'INTELLIGENCE'],
+    accentBg: 'bg-violet-500/20',
+    accentText: 'text-violet-200',
+  },
+  {
+    id: 'commercial',
+    code: 'COM',
+    label: 'Commercial / Facturation',
+    shortDesc: 'Clients, commandes, bons de livraison, factures & relances',
+    defaultModule: 'invoicing',
+    aiContextLabel: 'Poste Responsable Commercial & Facturation',
+    categoryOrder: ['GESTION', 'PILOTAGE', 'TRÉSORERIE', 'DOCUMENTS', 'COMPTABILITÉ', 'FISCALITÉ', 'INTELLIGENCE', 'CONFORMITÉ'],
+    accentBg: 'bg-sky-500/20',
+    accentText: 'text-sky-200',
+  },
+  {
+    id: 'stocks',
+    code: 'STK',
+    label: 'Achats & Stocks',
+    shortDesc: 'Fournisseurs, stocks CUMP, réceptions & immobilisations',
+    defaultModule: 'stocks',
+    aiContextLabel: 'Poste Responsable Achats, Stocks & Actifs',
+    categoryOrder: ['GESTION', 'COMPTABILITÉ', 'DOCUMENTS', 'TRÉSORERIE', 'PILOTAGE', 'FISCALITÉ', 'INTELLIGENCE', 'CONFORMITÉ'],
+    accentBg: 'bg-teal-500/20',
+    accentText: 'text-teal-200',
+  },
+  {
+    id: 'rh',
+    code: 'RH',
+    label: 'Responsable Paie / RH',
+    shortDesc: 'Salariés, bulletins de paie, CNSS/CNPS, IRPP & salaires',
+    defaultModule: 'paie',
+    aiContextLabel: 'Poste Responsable Paie & Ressources Humaines',
+    categoryOrder: ['GESTION', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'TRÉSORERIE', 'PILOTAGE', 'INTELLIGENCE', 'CONFORMITÉ'],
+    accentBg: 'bg-pink-500/20',
+    accentText: 'text-pink-200',
+  },
+  {
+    id: 'controleur',
+    code: 'CDG',
+    label: 'Contrôleur de Gestion',
+    shortDesc: 'Budgets prévisionnels, écarts > 20 %, SIG & Business Plan',
+    defaultModule: 'budget',
+    aiContextLabel: 'Poste Contrôleur de Gestion / DAF',
+    categoryOrder: ['PILOTAGE', 'INTELLIGENCE', 'COMPTABILITÉ', 'TRÉSORERIE', 'GESTION', 'FISCALITÉ', 'CONFORMITÉ', 'DOCUMENTS'],
+    accentBg: 'bg-purple-500/20',
+    accentText: 'text-purple-200',
+  },
+  {
+    id: 'admin',
+    code: 'ADM',
+    label: 'Administrateur',
+    shortDesc: 'Paramètres société, utilisateurs RBAC, sécurité & piste d’audit',
+    defaultModule: 'admin',
+    aiContextLabel: 'Poste Administrateur Système & Conformité',
+    categoryOrder: ['CONFORMITÉ', 'PILOTAGE', 'COMPTABILITÉ', 'DOCUMENTS', 'GESTION', 'TRÉSORERIE', 'FISCALITÉ', 'INTELLIGENCE'],
+    accentBg: 'bg-slate-500/20',
+    accentText: 'text-slate-200',
+  },
+];
+
+const STORAGE_KEY = 'melo_work_poste_v1';
+
+export function loadSavedWorkPoste(): WorkPosteId {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY) as WorkPosteId | null;
+    if (saved && WORK_POSTES.some((p) => p.id === saved)) {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'comptable';
+}
+
+export function saveWorkPoste(poste: WorkPosteId): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, poste);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getWorkPosteConfig(id: WorkPosteId): WorkPosteConfig {
+  return WORK_POSTES.find((p) => p.id === id) || WORK_POSTES[1];
+}
+
+export type WorkPosteTasksMap = Record<WorkPosteId, WorkPosteTask[]>;
+
+export const EMPTY_POSTE_TASKS: WorkPosteTasksMap = {
+  dirigeant: [],
+  comptable: [],
+  tresorier: [],
+  fiscaliste: [],
+  cabinet: [],
+  commercial: [],
+  stocks: [],
+  rh: [],
+  controleur: [],
+  admin: [],
+};
+
+/**
+ * Calcule les tâches réelles « à traiter » pour chacun des 10 postes métiers
+ * à partir des données actives de l'entreprise (aucune donnée fictive).
+ */
+export async function fetchWorkPosteTasks(company?: {
+  rccm?: string;
+  nif?: string;
+  address?: string;
+  currency?: string;
+  isExerciceClosed?: boolean;
+}): Promise<WorkPosteTasksMap> {
+  const cur = company?.currency || 'FCFA';
+  const today = new Date().toISOString().substring(0, 10);
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  const fmt = (v: number) => `${Math.round(v || 0).toLocaleString('fr-FR')} ${cur}`;
+
+  const [
+    entries,
+    invoices,
+    treasuryAccounts,
+    anomaliesRes,
+    fiscalDecl,
+    documents,
+    commandes,
+    bonsLivraison,
+    stockArticles,
+    employees,
+    bulletins,
+    budgetRows,
+    immobilisations,
+  ] = await Promise.all([
+    api.getEntries().catch(() => []),
+    api.getInvoices().catch(() => []),
+    api.getTreasuryAccounts().catch(() => []),
+    api.aiGetAnomalies().catch(() => null),
+    api.getFiscalDeclaration(currentYear, currentMonth).catch(() => null),
+    api.getDocuments().catch(() => []),
+    api.getCommandes().catch(() => []),
+    api.getBonsLivraison().catch(() => []),
+    api.getStockArticles().catch(() => []),
+    api.getEmployees().catch(() => []),
+    api.getBulletins().catch(() => []),
+    api.getBudgetComparison(currentYear).catch(() => []),
+    api.getImmobilisations().catch(() => []),
+  ]);
+
+  const result: WorkPosteTasksMap = {
+    dirigeant: [],
+    comptable: [],
+    tresorier: [],
+    fiscaliste: [],
+    cabinet: [],
+    commercial: [],
+    stocks: [],
+    rh: [],
+    controleur: [],
+    admin: [],
+  };
+
+  // ── 1. Écritures comptables ───────────────────────────────────────────────
+  const draftEntries = entries.filter((e) => !e.isValidated);
+  const invalidDateEntries = entries.filter(
+    (e) => !e.date || e.date.startsWith('0000') || e.entryNumber?.includes('NaN'),
+  );
+
+  if (draftEntries.length > 0) {
+    result.comptable.push({
+      id: 'cpt-draft-entries',
+      title: `${draftEntries.length} écriture(s) en brouillard à valider`,
+      detail: 'Validez les écritures en attente dans les journaux auxiliaires.',
+      severity: 'warning',
+      module: 'accounting',
+      subTab: 'journaux',
+    });
+  }
+  if (invalidDateEntries.length > 0) {
+    result.comptable.push({
+      id: 'cpt-bad-dates',
+      title: `${invalidDateEntries.length} écriture(s) à date ou numéro atypique`,
+      detail: 'Utilisez Extourner puis ressaisissez avec une date conforme.',
+      severity: 'critical',
+      module: 'accounting',
+      subTab: 'journaux',
+    });
+    result.cabinet.push({
+      id: 'cab-bad-dates',
+      title: `${invalidDateEntries.length} écriture(s) à régulariser (date/n°)`,
+      detail: 'Point de révision avant arrêté comptable SYSCOHADA.',
+      severity: 'critical',
+      module: 'accounting',
+      subTab: 'journaux',
+    });
+  }
+
+  // ── 2. Factures, Commandes & Livraisons ───────────────────────────────────
+  const draftInvoices = invoices.filter((inv) => inv.status === 'BROUILLON');
+  const draftSaleInvoices = draftInvoices.filter((inv) => inv.type === 'VENTE');
+  const unpaidSales = invoices.filter(
+    (inv) => inv.type === 'VENTE' && inv.status !== 'PAYE' && inv.status !== 'ANNULE' && (inv.totalTTC - (inv.amountPaid || 0)) > 0,
+  );
+  const overdueSales = unpaidSales.filter((inv) => inv.dueDate && inv.dueDate < today);
+  const unpaidPurchases = invoices.filter(
+    (inv) => inv.type === 'ACHAT' && inv.status !== 'PAYE' && inv.status !== 'ANNULE' && (inv.totalTTC - (inv.amountPaid || 0)) > 0,
+  );
+  const overduePurchases = unpaidPurchases.filter((inv) => inv.dueDate && inv.dueDate < today);
+
+  if (draftInvoices.length > 0) {
+    result.comptable.push({
+      id: 'cpt-draft-invoices',
+      title: `${draftInvoices.length} facture(s) en brouillon à valider`,
+      detail: 'Validez pour générer automatiquement les écritures comptables.',
+      severity: 'warning',
+      module: 'invoicing',
+    });
+  }
+
+  if (draftSaleInvoices.length > 0) {
+    result.commercial.push({
+      id: 'com-draft-sales',
+      title: `${draftSaleInvoices.length} facture(s) vente en brouillon`,
+      detail: 'Finalisez et validez ces factures pour les envoyer aux clients.',
+      severity: 'warning',
+      module: 'invoicing',
+    });
+  }
+
+  const pendingSaleOrders = commandes.filter(
+    (c) => c.type === 'VENTE' && (c.status === 'BROUILLON' || c.status === 'CONFIRMEE'),
+  );
+  if (pendingSaleOrders.length > 0) {
+    result.commercial.push({
+      id: 'com-pending-orders',
+      title: `${pendingSaleOrders.length} commande(s) client(s) à traiter/livrer`,
+      detail: 'Confirmez ou générez le bon de livraison depuis Commandes.',
+      severity: 'info',
+      module: 'commandes',
+    });
+  }
+
+  const unbilledBls = bonsLivraison.filter((bl) => bl.type === 'VENTE' && bl.status !== 'FACTURE');
+  if (unbilledBls.length > 0) {
+    result.commercial.push({
+      id: 'com-unbilled-bls',
+      title: `${unbilledBls.length} bon(s) de livraison non facturé(s)`,
+      detail: 'Convertissez ces livraisons en factures clients en 1 clic.',
+      severity: 'warning',
+      module: 'commandes',
+    });
+  }
+
+  overdueSales.slice(0, 3).forEach((inv) => {
+    const rest = Math.max(0, (inv.totalTTC || 0) - (inv.amountPaid || 0));
+    result.tresorier.push({
+      id: `trs-sale-${inv.id}`,
+      title: `Encaissement en retard — ${inv.tierName}`,
+      detail: `${inv.invoiceNumber} · Reste dû : ${fmt(rest)} (éch. ${inv.dueDate})`,
+      severity: 'critical',
+      module: 'clients',
+    });
+    result.commercial.push({
+      id: `com-overdue-${inv.id}`,
+      title: `Relancer le client ${inv.tierName}`,
+      detail: `${inv.invoiceNumber} échue le ${inv.dueDate} — Solde : ${fmt(rest)}`,
+      severity: 'critical',
+      module: 'clients',
+    });
+  });
+
+  if (overdueSales.length > 0) {
+    const totalOverdue = overdueSales.reduce((s, inv) => s + Math.max(0, (inv.totalTTC || 0) - (inv.amountPaid || 0)), 0);
+    result.dirigeant.push({
+      id: 'dir-overdue-sales',
+      title: `${overdueSales.length} créance(s) client(s) échue(s)`,
+      detail: `Encours en retard : ${fmt(totalOverdue)} à recouvrer.`,
+      severity: 'warning',
+      module: 'clients',
+    });
+  }
+
+  overduePurchases.slice(0, 3).forEach((inv) => {
+    const rest = Math.max(0, (inv.totalTTC || 0) - (inv.amountPaid || 0));
+    result.tresorier.push({
+      id: `trs-purch-${inv.id}`,
+      title: `Échéance fournisseur dépassée — ${inv.tierName}`,
+      detail: `${inv.invoiceNumber} · À régler : ${fmt(rest)} (éch. ${inv.dueDate})`,
+      severity: 'warning',
+      module: 'suppliers',
+    });
+    result.stocks.push({
+      id: `stk-purch-${inv.id}`,
+      title: `Facture fournisseur échue — ${inv.tierName}`,
+      detail: `${inv.invoiceNumber} · Reste à payer : ${fmt(rest)}`,
+      severity: 'warning',
+      module: 'suppliers',
+    });
+  });
+
+  if (unpaidSales.length > 0 && overdueSales.length === 0) {
+    result.tresorier.push({
+      id: 'trs-pending-sales',
+      title: `${unpaidSales.length} facture(s) client(s) à encaisser`,
+      detail: 'Suivez les encaissements à venir dans votre prévisionnel.',
+      severity: 'info',
+      module: 'invoicing',
+    });
+  }
+
+  // ── 3. Achats, Stocks & Immobilisations ───────────────────────────────────
+  const outOfStock = stockArticles.filter((a) => (Number(a.etat?.quantite) || 0) <= 0);
+  const lowStock = stockArticles.filter((a) => {
+    const qty = Number(a.etat?.quantite) || 0;
+    return qty > 0 && qty <= 5;
+  });
+  if (outOfStock.length > 0) {
+    result.stocks.push({
+      id: 'stk-out',
+      title: `${outOfStock.length} article(s) en rupture de stock`,
+      detail: `${outOfStock.slice(0, 2).map((a) => a.label).join(', ')} — réapprovisionnement requis.`,
+      severity: 'critical',
+      module: 'stocks',
+    });
+  }
+  if (lowStock.length > 0) {
+    result.stocks.push({
+      id: 'stk-low',
+      title: `${lowStock.length} article(s) à stock faible (≤ 5)`,
+      detail: 'Anticipez vos commandes fournisseurs pour éviter toute rupture.',
+      severity: 'warning',
+      module: 'stocks',
+    });
+  }
+
+  const pendingPurchaseOrders = commandes.filter(
+    (c) => c.type === 'ACHAT' && (c.status === 'BROUILLON' || c.status === 'CONFIRMEE'),
+  );
+  if (pendingPurchaseOrders.length > 0) {
+    result.stocks.push({
+      id: 'stk-orders',
+      title: `${pendingPurchaseOrders.length} commande(s) fournisseur(s) en cours`,
+      detail: 'Suivez les livraisons attendues et l’entrée en stock.',
+      severity: 'info',
+      module: 'commandes',
+    });
+  }
+
+  const activeImmos = immobilisations.filter((im) => im.status === 'ACTIVE');
+  if (activeImmos.length > 0) {
+    result.stocks.push({
+      id: 'stk-immo',
+      title: `${activeImmos.length} immobilisation(s) active(s) à suivre`,
+      detail: 'Vérifiez le plan d’amortissement et la dotation annuelle (compte 681).',
+      severity: 'info',
+      module: 'immobilisations',
+    });
+  }
+
+  // ── 4. Paie & Ressources Humaines (RH) ────────────────────────────────────
+  const activeEmployees = employees.filter((e) => e.statut === 'ACTIF' || !e.statut);
+  const draftBulletins = bulletins.filter((b) => b.status === 'BROUILLON');
+  const currentMonthBulletins = bulletins.filter(
+    (b) => Number(b.periodYear) === currentYear && Number(b.periodMonth) === currentMonth,
+  );
+  const employeesWithBulletin = new Set(currentMonthBulletins.map((b) => b.employeeId));
+  const missingBulletinsCount = activeEmployees.filter((e) => !employeesWithBulletin.has(e.id)).length;
+
+  if (draftBulletins.length > 0) {
+    result.rh.push({
+      id: 'rh-draft-bulletins',
+      title: `${draftBulletins.length} bulletin(s) de paie en brouillon`,
+      detail: 'Validez les bulletins pour comptabiliser le journal des salaires (SA).',
+      severity: 'warning',
+      module: 'paie',
+    });
+  }
+  if (missingBulletinsCount > 0) {
+    result.rh.push({
+      id: 'rh-missing-bulletins',
+      title: `${missingBulletinsCount} salarié(s) sans bulletin ce mois`,
+      detail: `Période ${now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} — générez la paie du mois.`,
+      severity: 'warning',
+      module: 'paie',
+    });
+  }
+  if (activeEmployees.length === 0) {
+    result.rh.push({
+      id: 'rh-no-emp',
+      title: 'Configurer le registre du personnel',
+      detail: 'Ajoutez vos salariés (matricule, salaire base, CNSS/CNPS) pour lancer la paie.',
+      severity: 'info',
+      module: 'paie',
+    });
+  }
+
+  // ── 5. Contrôleur de Gestion (Budgets & Écarts) ───────────────────────────
+  const overBudgetRows = budgetRows.filter((row: any) => {
+    const budgeted = Number(row.amountBudgeted) || 0;
+    const actual = Number(row.amountActual ?? row.realized ?? 0);
+    return budgeted > 0 && ((actual - budgeted) / budgeted) * 100 > 20;
+  });
+  overBudgetRows.slice(0, 3).forEach((row: any, idx: number) => {
+    result.controleur.push({
+      id: `cdg-over-${idx}`,
+      title: `Dépassement budgétaire compte ${row.accountCode}`,
+      detail: `Réalisé ${fmt(row.amountActual ?? row.realized ?? 0)} vs Budget ${fmt(row.amountBudgeted)} (> +20 %).`,
+      severity: 'critical',
+      module: 'budget',
+    });
+  });
+  if (budgetRows.length === 0) {
+    result.controleur.push({
+      id: 'cdg-setup-budget',
+      title: `Définir le budget prévisionnel ${currentYear}`,
+      detail: 'Renseignez les enveloppes par compte (classe 6 & 7) pour suivre vos écarts.',
+      severity: 'info',
+      module: 'budget',
+    });
+  }
+  result.controleur.push({
+    id: 'cdg-sig-review',
+    title: 'Revue mensuelle des SIG & BFR',
+    detail: 'Contrôlez la marge commerciale, la valeur ajoutée et l’EBE.',
+    severity: 'info',
+    module: 'financial-analysis',
+  });
+
+  // ── 6. Trésorerie ─────────────────────────────────────────────────────────
+  const negativeTreasury = treasuryAccounts.filter((t) => (Number(t.balance) || 0) < 0);
+  negativeTreasury.forEach((acc) => {
+    result.tresorier.push({
+      id: `trs-neg-${acc.id}`,
+      title: `Solde négatif sur ${acc.name} (${acc.code})`,
+      detail: `Solde actuel : ${fmt(acc.balance)} — régularisation ou rapprochement requis.`,
+      severity: 'critical',
+      module: 'treasury',
+      subTab: 2,
+    });
+    result.comptable.push({
+      id: `cpt-neg-${acc.id}`,
+      title: `Compte ${acc.code} (${acc.name}) créditeur`,
+      detail: `Solde de ${fmt(acc.balance)} à contrôler (anomalie de trésorerie SYSCOHADA).`,
+      severity: 'critical',
+      module: 'accounting',
+      subTab: 'balance',
+    });
+  });
+
+  if (negativeTreasury.length > 0) {
+    result.dirigeant.push({
+      id: 'dir-neg-treso',
+      title: `${negativeTreasury.length} compte(s) de trésorerie en déficit`,
+      detail: 'Vérifiez votre position de liquidité et le plan de trésorerie.',
+      severity: 'critical',
+      module: 'treasury',
+      subTab: 9,
+    });
+    result.controleur.push({
+      id: 'cdg-neg-treso',
+      title: `Tension de trésorerie (${negativeTreasury.length} compte(s) négatif(s))`,
+      detail: 'Analysez le BFR et les sorties prioritaires sur 30/60/90 jours.',
+      severity: 'critical',
+      module: 'financial-analysis',
+    });
+  }
+
+  // ── 7. Anomalies détectées par le moteur IA / Audit ───────────────────────
+  const anomalies = anomaliesRes?.anomalies || [];
+  anomalies.slice(0, 4).forEach((a, idx) => {
+    result.comptable.push({
+      id: `cpt-anom-${idx}`,
+      title:
+        a.type === 'DUPLICATE_INVOICE'
+          ? 'Doublon de facture suspecté'
+          : a.type === 'BUDGET_VARIANCE'
+            ? 'Écart budgétaire > 20 %'
+            : 'Plafond client dépassé',
+      detail: a.message,
+      severity: a.severity === 'HIGH' ? 'critical' : 'warning',
+      module: 'accounting',
+      subTab: 'controles',
+    });
+    if (a.type === 'BUDGET_VARIANCE') {
+      result.controleur.push({
+        id: `cdg-anom-${idx}`,
+        title: 'Alerte dérive budgétaire IA',
+        detail: a.message,
+        severity: a.severity === 'HIGH' ? 'critical' : 'warning',
+        module: 'budget',
+      });
+    }
+    if (a.severity === 'HIGH') {
+      result.dirigeant.push({
+        id: `dir-anom-${idx}`,
+        title: 'Alerte financière prioritaire',
+        detail: a.message,
+        severity: 'critical',
+        module: 'ai',
+      });
+      result.cabinet.push({
+        id: `cab-anom-${idx}`,
+        title: 'Anomalie de révision comptable',
+        detail: a.message,
+        severity: 'critical',
+        module: 'audit',
+      });
+    }
+  });
+
+  // ── 8. Fiscalité (TVA / AIR / DSF) ────────────────────────────────────────
+  if (fiscalDecl) {
+    const tvaNette = Number((fiscalDecl as any).tvaNette ?? (fiscalDecl as any).netVat ?? 0);
+    const tvaCollectee = Number((fiscalDecl as any).tvaCollectee ?? 0);
+    const tvaDeductible = Number((fiscalDecl as any).tvaDeductible ?? 0);
+    const airTotal = Number((fiscalDecl as any).totalAir ?? (fiscalDecl as any).airRetenu ?? 0);
+
+    result.fiscaliste.push({
+      id: 'fis-tva-month',
+      title: `Déclaration TVA mensuelle (${now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })})`,
+      detail:
+        tvaNette >= 0
+          ? `TVA nette à reverser : ${fmt(tvaNette)} (Collectée ${fmt(tvaCollectee)} / Déductible ${fmt(tvaDeductible)})`
+          : `Crédit de TVA reportable : ${fmt(Math.abs(tvaNette))}`,
+      severity: tvaNette > 0 ? 'warning' : 'info',
+      module: 'fiscalite',
+      subTab: 1,
+    });
+
+    if (airTotal > 0) {
+      result.fiscaliste.push({
+        id: 'fis-air-month',
+        title: `Retenues AIR à déclarer : ${fmt(airTotal)}`,
+        detail: 'Vérifiez le bordereau AIR avant l’échéance du 15 du mois.',
+        severity: 'warning',
+        module: 'fiscalite',
+        subTab: 1,
+      });
+    }
+  } else {
+    result.fiscaliste.push({
+      id: 'fis-tva-check',
+      title: 'Préparer la déclaration TVA du mois',
+      detail: 'Contrôlez les comptes 443 (TVA collectée) et 445 (TVA déductible).',
+      severity: 'info',
+      module: 'fiscalite',
+      subTab: 1,
+    });
+  }
+
+  result.fiscaliste.push({
+    id: 'fis-calendar',
+    title: 'Vérifier le calendrier fiscal OHADA',
+    detail: 'Suivez les échéances TVA, acomptes IS/IMF et dépôt DSF.',
+    severity: 'info',
+    module: 'fiscalite',
+    subTab: 10,
+  });
+
+  // ── 9. GED & Justificatifs ────────────────────────────────────────────────
+  const unlinkedDocs = documents.filter((d) => !d.linkedPieceNumber);
+  if (unlinkedDocs.length > 0) {
+    result.comptable.push({
+      id: 'cpt-ged-unlinked',
+      title: `${unlinkedDocs.length} justificatif(s) GED non rattaché(s)`,
+      detail: 'Associez chaque pièce archivée à son numéro de pièce comptable.',
+      severity: 'info',
+      module: 'documents',
+    });
+  }
+
+  // ── 10. Administration, Conformité & Cabinet ──────────────────────────────
+  if (!company?.rccm || !company?.nif) {
+    const missing = [!company?.rccm ? 'RCCM' : null, !company?.nif ? 'NIF/NIU' : null].filter(Boolean).join(' & ');
+    result.dirigeant.push({
+      id: 'dir-legal',
+      title: `Compléter la fiche légale (${missing})`,
+      detail: 'Indispensable pour vos factures, états financiers OHADA et DSF.',
+      severity: 'info',
+      module: 'admin',
+    });
+    result.fiscaliste.push({
+      id: 'fis-legal',
+      title: `Identifiant fiscal manquant (${missing})`,
+      detail: 'Renseignez le NIF/NIU et le RCCM dans Administration → Paramètres.',
+      severity: 'warning',
+      module: 'admin',
+    });
+    result.admin.push({
+      id: 'adm-legal',
+      title: `Fiche entreprise incomplète (${missing})`,
+      detail: 'Complétez le RCCM, NIU/NIF et l’adresse légale dans Paramètres.',
+      severity: 'warning',
+      module: 'admin',
+    });
+  }
+
+  result.admin.push({
+    id: 'adm-rbac',
+    title: 'Contrôler les utilisateurs & rôles RBAC',
+    detail: 'Vérifiez les permissions (Admin, Comptable, Gestionnaire, Lecteur) et invitations.',
+    severity: 'info',
+    module: 'auth',
+  });
+  result.admin.push({
+    id: 'adm-audit',
+    title: 'Consulter la piste d’audit sécurité',
+    detail: 'Passez en revue les connexions, validations et extournes récentes.',
+    severity: 'info',
+    module: 'audit',
+  });
+
+  if (!company?.isExerciceClosed) {
+    result.cabinet.push({
+      id: 'cab-revision',
+      title: 'Revue des états financiers & balance OHADA',
+      detail: 'Contrôlez le Bilan, Compte de Résultat et la piste d’audit avant clôture.',
+      severity: 'info',
+      module: 'reports',
+      subTab: 2,
+    });
+  }
+
+  return result;
+}

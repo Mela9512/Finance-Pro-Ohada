@@ -8,6 +8,12 @@ import { DocumentsService } from './documents.service';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { DocumentCategory } from '../../entities/document.entity';
 
+function buildContentDisposition(disposition: 'inline' | 'attachment', filename: string): string {
+  const safeAscii = (filename || 'document').replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+  const encoded = encodeURIComponent(filename || 'document');
+  return `${disposition}; filename="${safeAscii}"; filename*=UTF-8''${encoded}`;
+}
+
 @Controller('documents')
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
@@ -50,7 +56,53 @@ export class DocumentsController {
     });
   }
 
-  // GET /api/documents/:id/download-url — get a fresh signed download URL
+  // POST /api/documents/:id/reupload — re-attach binary file to an existing document record
+  @Post(':id/reupload')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB max
+  }))
+  reuploadDocumentFile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.documentsService.reuploadDocumentFile(user.companyId, id, file);
+  }
+
+  // GET /api/documents/:id/view — stream file inline for in-app preview (images, PDFs)
+  @Get(':id/view')
+  async viewDocument(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.documentsService.getDocumentFile(user.companyId, id);
+    res.set({
+      'Content-Type': file.mimeType,
+      'Content-Disposition': buildContentDisposition('inline', file.originalName),
+      'Content-Length': String(file.buffer.length),
+      'Cache-Control': 'private, max-age=300',
+    });
+    res.send(file.buffer);
+  }
+
+  // GET /api/documents/:id/download — stream file as attachment download
+  @Get(':id/download')
+  async downloadDocument(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.documentsService.getDocumentFile(user.companyId, id);
+    res.set({
+      'Content-Type': file.mimeType,
+      'Content-Disposition': buildContentDisposition('attachment', file.originalName),
+      'Content-Length': String(file.buffer.length),
+    });
+    res.send(file.buffer);
+  }
+
+  // GET /api/documents/:id/download-url — get a download URL
   @Get(':id/download-url')
   getDownloadUrl(
     @CurrentUser() user: AuthenticatedUser,

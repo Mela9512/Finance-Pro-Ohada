@@ -5,7 +5,8 @@ import {
   Lock, Upload, ShieldCheck, FileText, CheckSquare, Settings, PieChart,
   Activity, ArrowRightLeft, RefreshCw, Zap, Calculator, Users, Truck,
   Check, Filter, ChevronRight, Eye, AlertCircle, Building2, HelpCircle,
-  FileCheck, Printer, Save, Database, ShieldAlert, KeyRound, FolderOpen, Trash2, Award, Paperclip, Calendar, Landmark
+  FileCheck, Printer, Save, Database, ShieldAlert, KeyRound, FolderOpen, Trash2, Award, Paperclip, Calendar, Landmark,
+  LayoutDashboard, Wallet, ShoppingBag, ShoppingCart, BarChart3, X, RotateCcw
 } from 'lucide-react';
 import { AccountSYSCOHADA, JournalEntry, JournalLine, AccountSuggestion, JournalType, DocumentCategory } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
@@ -528,30 +529,30 @@ const JOURNAL_TEMPLATES: Record<JournalType, Array<{ accountCode: string; accoun
     { accountCode: '411', accountLabel: 'Clients, Ventes de biens et services', debit: 0, credit: 0 },
   ],
   SALAIRES: [
-    { accountCode: '661', accountLabel: 'Rémunérations du personnel (Salaires bruts)', debit: 0, credit: 0 },
-    { accountCode: '421', accountLabel: 'Personnel, rémunérations dues (Net à payer)', debit: 0, credit: 0 },
-    { accountCode: '431', accountLabel: 'Sécurité sociale (CNPS / Cotisations)', debit: 0, credit: 0 },
-    { accountCode: '447', accountLabel: 'État, impôts sur salaires (IRPP / Retenues)', debit: 0, credit: 0 },
+    { accountCode: '661', accountLabel: 'Rémunérations directes versées au personnel (Brut)', debit: 0, credit: 0 },
+    { accountCode: '422', accountLabel: 'Personnel, rémunérations dues (Net à payer)', debit: 0, credit: 0 },
+    { accountCode: '431', accountLabel: 'Sécurité sociale (CNSS / CNPS)', debit: 0, credit: 0 },
+    { accountCode: '447', accountLabel: 'État, impôts retenus à la source (IRPP / IUTS)', debit: 0, credit: 0 },
   ],
   OD: [
-    { accountCode: '658', accountLabel: 'Charges diverses d\'exploitation', debit: 0, credit: 0 },
-    { accountCode: '758', accountLabel: 'Produits divers d\'exploitation', debit: 0, credit: 0 },
+    { accountCode: '658', accountLabel: 'Charges diverses', debit: 0, credit: 0 },
+    { accountCode: '758', accountLabel: 'Produits divers', debit: 0, credit: 0 },
   ],
 };
 
 const GUIDED_TEMPLATES = {
   TVA_DECLARATION: [
-    { accountCode: '443', accountLabel: 'État, TVA facturée sur ventes', debit: 150000, credit: 0 },
-    { accountCode: '445', accountLabel: 'État, TVA récupérable sur achats', debit: 0, credit: 100000 },
-    { accountCode: '444', accountLabel: 'État, impôts sur le résultat / TVA due', debit: 0, credit: 50000 },
+    { accountCode: '443', accountLabel: 'État, TVA facturée', debit: 150000, credit: 0 },
+    { accountCode: '445', accountLabel: 'État, TVA récupérable', debit: 0, credit: 100000 },
+    { accountCode: '444', accountLabel: 'État, TVA due ou crédit de TVA', debit: 0, credit: 50000 },
   ],
   DOTATIONS: [
     { accountCode: '681', accountLabel: 'Dotations aux amortissements d\'exploitation', debit: 250000, credit: 0 },
-    { accountCode: '281', accountLabel: 'Amortissements des immobilisations corporelles', debit: 0, credit: 250000 },
+    { accountCode: '284', accountLabel: 'Amortissements du matériel', debit: 0, credit: 250000 },
   ],
   REGULARISATIONS: [
     { accountCode: '476', accountLabel: 'Charges constatées d\'avance (CCA)', debit: 75000, credit: 0 },
-    { accountCode: '601', accountLabel: 'Achats de marchandises', debit: 0, credit: 75000 },
+    { accountCode: '622', accountLabel: 'Loyer et charges locatives', debit: 0, credit: 75000 },
   ],
 };
 
@@ -626,7 +627,7 @@ const SyscohadaPedagogicalModal: React.FC<{ accountCode: string; onClose: () => 
       label: 'État, TVA facturée sur ventes',
       classNum: 4,
       def: 'Taxe sur la valeur ajoutée collectée auprès des clients sur les livraisons de biens ou les prestations de services imposables.',
-      whenToUse: 'À créditer lors de chaque vente assujettie à la TVA, par le débit du compte client (411) ou de trésorerie (521/541).',
+      whenToUse: 'À créditer lors de chaque vente assujettie à la TVA, par le débit du compte client (411) ou de trésorerie (521/571/552).',
       whenNotToUse: 'Ne pas utiliser pour la TVA déductible sur achats (compte 445) ou pour les opérations exonérées de TVA.',
       examples: 'Débit 411 (Clients) / Crédit 701 (Ventes de marchandises) & Crédit 443 (TVA facturée).',
       references: 'Directives communautaires UEMOA/CEMAC sur l\'harmonisation des législations de TVA.',
@@ -676,13 +677,49 @@ const SyscohadaPedagogicalModal: React.FC<{ accountCode: string; onClose: () => 
       examples: 'Débit 626 (Télécoms) & Débit 4454 (TVA sur services) / Crédit 401 (Fournisseurs).',
       references: 'Règles fiscales de déductibilité des frais généraux de télécommunication.',
     },
+    '421': {
+      label: 'Personnel, avances et acomptes',
+      classNum: 4,
+      def: 'Compte de tiers enregistrant les avances et acomptes versés au personnel avant l\'établissement du bulletin de paie.',
+      whenToUse: 'À débiter lors du versement d\'un acompte ou d\'une avance au salarié (par le crédit de 571/521), puis à créditer pour solde lors de la retenue sur paie.',
+      whenNotToUse: 'Ne pas utiliser pour le salaire net à payer de fin de mois (compte 422).',
+      examples: 'Débit 421 (Personnel, avances et acomptes) / Crédit 571 (Caisse).',
+      references: 'SYSCOHADA Révisé - Classe 4 (Comptes de Tiers).',
+    },
+    '422': {
+      label: 'Personnel, rémunérations dues',
+      classNum: 4,
+      def: 'Compte de tiers créditeur retraçant les rémunérations nettes dues aux salariés après déduction des cotisations salariales et impôts retenus.',
+      whenToUse: 'À créditer lors de la comptabilisation de la paie (par le débit de 661), puis à débiter lors du virement ou paiement des salaires.',
+      whenNotToUse: 'Ne pas confondre avec le compte 421 (Avances et acomptes au personnel).',
+      examples: 'Débit 661 (Salaires bruts) / Crédit 422 (Rémunérations dues), Crédit 431 (CNSS/CNPS), Crédit 447 (IRPP).',
+      references: 'Code du Travail ; SYSCOHADA Révisé - Classe 4.',
+    },
+    '552': {
+      label: 'Instruments de monnaie électronique (Mobile Money)',
+      classNum: 5,
+      def: 'Compte de trésorerie créé par le SYSCOHADA Révisé pour enregistrer les disponibilités et mouvements sur portefeuilles électroniques (Orange Money, MTN MoMo, Wave, Moov).',
+      whenToUse: 'À débiter lors des encaissements Mobile Money et à créditer lors des décaissements effectués via monnaie électronique.',
+      whenNotToUse: 'Ne pas utiliser le compte 541 (réservé aux instruments de trésorerie) ni 571 (réservé aux espèces en caisse physique).',
+      examples: 'Débit 552 (Mobile Money) / Crédit 411 (Clients) lors d\'un encaissement client.',
+      references: 'SYSCOHADA Révisé 2017/2018 - Classe 5 (Compte 55).',
+    },
+    '605': {
+      label: 'Autres achats (Fournitures non stockables)',
+      classNum: 6,
+      def: 'Achats non stockés de matières et fournitures (eau, électricité, fournitures de bureau 6055, petit outillage) directement consommés.',
+      whenToUse: 'À débiter pour le montant HT des achats consommables non stockés, par le crédit de 401 (Fournisseurs) ou d\'un compte de trésorerie (521/571) pour les menues dépenses au comptant.',
+      whenNotToUse: 'Ne pas utiliser pour les marchandises destinées à la revente (601) ni pour les immobilisations.',
+      examples: 'Débit 6055 (Fournitures de bureau) & Débit 4452 (TVA récupérable) / Crédit 401 (Fournisseurs) ou 571 (Caisse).',
+      references: 'Plan Comptable Général SYSCOHADA Révisé - Classe 6.',
+    },
     '661': {
       label: 'Rémunérations directes versées au personnel',
       classNum: 6,
       def: 'Frais de personnel englobant les salaires de base, primes, indemnités et autres avantages directs versés aux salariés.',
-      whenToUse: 'À débiter à la fin de chaque mois pour enregistrer les salaires bruts calculés sur le livre de paie, par le crédit du compte 421 (Personnel, rémunérations dues).',
+      whenToUse: 'À débiter à la fin de chaque mois pour enregistrer les salaires bruts calculés sur le livre de paie, par le crédit du compte 422 (Personnel, rémunérations dues).',
       whenNotToUse: 'Ne pas utiliser pour les honoraires versés à des prestataires externes ou consultants indépendants (compte 632).',
-      examples: 'Débit 661 (Salaires bruts) / Crédit 421 (Personnel - net à payer), Crédit 431 (CNPS), Crédit 447 (Impôts sur salaires).',
+      examples: 'Débit 661 (Salaires bruts) / Crédit 422 (Personnel - net à payer), Crédit 431 (CNPS), Crédit 447 (Impôts sur salaires).',
       references: 'Code du Travail local ; Titre VIII du SYSCOHADA Révisé (Frais de personnel).',
     },
     '701': {
@@ -1014,7 +1051,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   const [showAddJournalModal, setShowAddJournalModal] = useState(false);
   const [newJournalConfig, setNewJournalConfig] = useState({ code: '', label: '', type: 'OD', account: '' });
   const [settingTaxes, setSettingTaxes] = useState<Array<{ code: string; label: string; rate: number; collectedAccount: string; deductibleAccount: string }>>([
-    { code: 'TVA19', label: 'TVA 19.25% CEMAC', rate: 19.25, collectedAccount: '443100', deductibleAccount: '445100' },
+    { code: 'TVA19', label: 'TVA 19.25% CEMAC', rate: 19.25, collectedAccount: '443100', deductibleAccount: '445200' },
     { code: 'TVA18', label: 'TVA 18% UEMOA', rate: 18, collectedAccount: '443200', deductibleAccount: '445200' },
     { code: 'TVA0', label: 'TVA Exonérée', rate: 0, collectedAccount: '443000', deductibleAccount: '445000' }
   ]);
@@ -1086,6 +1123,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   const [selectedClass, setSelectedClass] = useState<number | null>(null);
   const [grandLivreFilter, setGrandLivreFilter] = useState('');
   const [selectedJournalFilter, setSelectedJournalFilter] = useState<JournalType | 'TOUS'>('TOUS');
+  const [journalSearch, setJournalSearch] = useState('');
+  const [showKpiStrip, setShowKpiStrip] = useState(true);
 
   // States Modales Import & GED / OCR & Impression Grand Livre & Aperçu Écritures
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -1258,11 +1297,32 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   const [aiAmountPrompt, setAiAmountPrompt] = useState<number | ''>('');
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiExplanation, setAiExplanation] = useState('');
+  const [aiError, setAiError] = useState<string | null>(null);
   const [activeDropdownIndex, setActiveDropdownIndex] = useState<number | null>(null);
   const [showAdvancedLines, setShowAdvancedLines] = useState<Record<number, boolean>>({});
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrPreviewFile, setOcrPreviewFile] = useState<{ name: string; size: string; previewUrl?: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [reversingEntryId, setReversingEntryId] = useState<string | null>(null);
+
+  const handleReverseJournalEntry = async (entry: JournalEntry) => {
+    if (reversingEntryId) return;
+    const confirmed = window.confirm(
+      `Extourner l'écriture ${entry.entryNumber} (« ${entry.wording} ») ?\n\nConformément au SYSCOHADA Révisé, l'écriture d'origine est conservée et une écriture inverse (Débit ↔ Crédit) sera générée automatiquement dans le journal ${entry.journalType}.`,
+    );
+    if (!confirmed) return;
+    setReversingEntryId(entry.id);
+    setErrorMessage(null);
+    try {
+      const reversed = await api.reverseEntry(entry.id);
+      await loadEntries();
+      setSuccessMessage(`Extourne ${reversed.entryNumber} générée avec succès pour contrepasser ${entry.entryNumber}.`);
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "Impossible d'extourner cette écriture.");
+    } finally {
+      setReversingEntryId(null);
+    }
+  };
 
   const loadEntries = async () => {
     try {
@@ -1282,6 +1342,18 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   useEffect(() => {
     api.getAccounts().then(setAccounts);
     loadEntries();
+    try {
+      const rawFocus = sessionStorage.getItem('financepro_accounting_focus');
+      if (rawFocus) {
+        sessionStorage.removeItem('financepro_accounting_focus');
+        const focus = JSON.parse(rawFocus);
+        if (focus.tab) setTab(focus.tab);
+        if (focus.journalType) setSelectedJournalFilter(focus.journalType);
+        if (typeof focus.search === 'string') setJournalSearch(focus.search);
+      }
+    } catch {
+      // ignore invalid focus payload
+    }
   }, []);
 
   // Load draft from localStorage on mount
@@ -1322,23 +1394,43 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
 
   // AI Suggestion for full Entry pattern
   const handleAiGenerateEntry = async () => {
-    if (!aiWordingPrompt.trim()) return;
+    if (!aiWordingPrompt.trim()) {
+      setAiError("Veuillez décrire votre opération comptable (ex: Achat de marchandises en espèces).");
+      return;
+    }
     setAiGenerating(true);
     setErrorMessage(null);
+    setAiError(null);
     setAiExplanation('');
     try {
-      const result = await api.aiSuggestEntry(aiWordingPrompt.trim(), aiAmountPrompt || undefined);
-      if (result) {
-        if (result.journalType) setJournalType(result.journalType);
-        if (result.wording) setWording(result.wording);
-        if (result.lines && Array.isArray(result.lines)) {
-          setLines(result.lines);
+      const parsedAmount = aiAmountPrompt !== '' && Number(aiAmountPrompt) > 0 ? Number(aiAmountPrompt) : undefined;
+      const result = await api.aiSuggestEntry(aiWordingPrompt.trim(), parsedAmount);
+      const validJournals: JournalType[] = ['VENTES', 'ACHATS', 'BANQUE', 'CAISSE', 'OD', 'SALAIRES'];
+      if (result && Array.isArray(result.lines) && result.lines.length > 0) {
+        const normalizedJournal = String(result.journalType || '').trim().toUpperCase() as JournalType;
+        if (validJournals.includes(normalizedJournal)) {
+          setJournalType(normalizedJournal);
         }
+        if (result.wording) setWording(result.wording);
+        setLines(result.lines);
         if (result.explanation) setAiExplanation(result.explanation);
         setSuccessMessage("Écriture comptable générée automatiquement par l'IA !");
+      } else {
+        const msg = "L'IA n'a pas pu générer de lignes comptables pour cette description. Essayez de préciser l'opération et le montant.";
+        setAiError(msg);
+        setErrorMessage(msg);
       }
     } catch (e) {
-      setErrorMessage("Erreur lors de la suggestion d'écriture par l'IA.");
+      let msg = "Erreur lors de la suggestion d'écriture par l'IA.";
+      if (e instanceof ApiError) {
+        msg = e.message || msg;
+      } else if (e instanceof TypeError || (e instanceof Error && /failed to fetch|network/i.test(e.message))) {
+        msg = "Impossible de joindre le serveur API. Vérifiez que le backend est bien démarré.";
+      } else if (e instanceof Error && e.message) {
+        msg = e.message;
+      }
+      setAiError(msg);
+      setErrorMessage(msg);
     } finally {
       setAiGenerating(false);
     }
@@ -1389,9 +1481,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
             
             setAutoAmountHT(ht);
             
+            setJournalType('ACHATS');
             const newLines = [
               { accountCode: '601', accountLabel: 'Achats de marchandises', debit: ht, credit: 0 },
-              { accountCode: '445', accountLabel: 'État, TVA récupérable sur achats', debit: tva, credit: 0 },
+              ...(tva > 0 ? [{ accountCode: '4452', accountLabel: 'État, TVA récupérable sur achats', debit: tva, credit: 0 }] : []),
               { accountCode: '401', accountLabel: 'Fournisseurs, dettes en compte', debit: 0, credit: ttc },
             ];
             setLines(newLines);
@@ -1516,6 +1609,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
     setAiWordingPrompt('');
     setAiAmountPrompt('');
     setAiExplanation('');
+    setAiError(null);
     setOcrPreviewFile(null);
     setSuccessMessage('Brouillon réinitialisé avec succès !');
   };
@@ -1691,6 +1785,23 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
     const missingAccountCode = activeLines.some(l => !l.accountCode || l.accountCode.trim() === '');
     if (missingAccountCode) {
       setErrorMessage("Chaque ligne d'écriture ayant un montant doit comporter un numéro de compte comptable.");
+      return;
+    }
+
+    const hasNegative = activeLines.some(l => (Number(l.debit) || 0) < 0 || (Number(l.credit) || 0) < 0);
+    if (hasNegative) {
+      setErrorMessage("Les montants Débit et Crédit doivent être positifs selon les normes SYSCOHADA.");
+      return;
+    }
+
+    const hasBothSides = activeLines.some(l => (Number(l.debit) || 0) > 0 && (Number(l.credit) || 0) > 0);
+    if (hasBothSides) {
+      setErrorMessage("Principe SYSCOHADA : une même ligne de compte ne peut pas comporter simultanément un montant au Débit et au Crédit.");
+      return;
+    }
+
+    if (journalType === 'CAISSE' && activeLines.some(l => l.accountCode.trim().startsWith('541'))) {
+      setErrorMessage("Norme SYSCOHADA : en journal de Caisse, utilisez le compte 571 (Caisse) et non 541 (réservé aux instruments de trésorerie).");
       return;
     }
 
@@ -1935,7 +2046,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
         pieceNumber: `OD-AMORT-2026`,
         lines: [
           { id: '1', accountCode: '681', accountLabel: 'Dotations aux amortissements d\'exploitation', debit: Number(dotationAmount), credit: 0 },
-          { id: '2', accountCode: '281', accountLabel: 'Amortissements des immobilisations corporelles', debit: 0, credit: Number(dotationAmount) },
+          { id: '2', accountCode: '284', accountLabel: 'Amortissements du matériel (immobilisations corporelles)', debit: 0, credit: Number(dotationAmount) },
         ],
       });
       addAuditLog('Inventaire', `Génération de la dotation aux amortissements de ${dotationAmount} FCFA`);
@@ -1975,7 +2086,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
         pieceNumber: `OD-CCA-2026`,
         lines: [
           { id: '1', accountCode: '476', accountLabel: 'Charges constatées d\'avance', debit: Number(ccaAmount), credit: 0 },
-          { id: '2', accountCode: '601', accountLabel: 'Achats de marchandises', debit: 0, credit: Number(ccaAmount) },
+          { id: '2', accountCode: '622', accountLabel: 'Loyer et charges locatives', debit: 0, credit: Number(ccaAmount) },
         ],
       });
       addAuditLog('Inventaire', `Comptabilisation de la CCA de ${ccaAmount} FCFA`);
@@ -2125,8 +2236,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
           wording: 'Dotations aux Amortissements Calculées (Automatique)',
           pieceNumber: `OD-AM-AUTO`,
           lines: [
-            { id: '1', accountCode: '681', accountLabel: 'Dotations aux amortissements', debit: 320000, credit: 0 },
-            { id: '2', accountCode: '281', accountLabel: 'Amortissements cumulés', debit: 0, credit: 320000 }
+            { id: '1', accountCode: '681', accountLabel: 'Dotations aux amortissements d\'exploitation', debit: 320000, credit: 0 },
+            { id: '2', accountCode: '284', accountLabel: 'Amortissements du matériel', debit: 0, credit: 320000 }
           ]
         });
 
@@ -2280,13 +2391,13 @@ Pour comptabiliser l'achat de fournitures de 595 000 FCFA TTC payé par banque, 
 
 | Compte | Libellé | Débit | Crédit |
 | :--- | :--- | :---: | :---: |
-| **605100** | Fournitures de bureau | 500 000 FCFA | |
-| **445100** | TVA récupérable sur achats (19%) | 95 000 FCFA | |
-| **521100** | Banque Afriland First | | 595 000 FCFA |
+| **605500** | Fournitures de bureau non stockables | 500 000 FCFA | |
+| **445200** | État, TVA récupérable sur achats (18%) | 90 000 FCFA | |
+| **401100** | Fournisseur (à solder par 521100 lors du règlement) | | 590 000 FCFA |
 
 *   **Confiance IA** : 97% 🟢
-*   **Pourquoi ?** : Application automatique du taux de TVA standard de la zone CEMAC (19.25%) et choix des comptes d'exploitation de la classe 6.
-*   **Sources** : Plan Comptable Général SYSCOHADA (Comptes 605, 445, 521), CGI Sénégal.
+*   **Pourquoi ?** : Respect du principe SYSCOHADA des droits constatés (constatation de la charge 6055 + TVA 4452 par le crédit du fournisseur 401100 au journal ACHATS, avant règlement par 521100).
+*   **Sources** : Plan Comptable Général SYSCOHADA Révisé (Comptes 605, 4452, 401, 521).
 *   **Actions disponibles** :
     *   [BUTTON:INSERT_ENTRY] Insérer dans le journal (Brouillon)`;
       } else {
@@ -2426,7 +2537,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
             <tbody>
               <tr>
                 <td>Dotations aux Amortissements Annuelle</td>
-                <td>681100 (Débit) / 281000 (Crédit)</td>
+                <td>681300 (Débit) / 284100 (Crédit)</td>
                 <td>320 000 FCFA</td>
                 <td>Comptabilisé en OD</td>
               </tr>
@@ -2539,12 +2650,14 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
     }).join('');
 
     const journalRows = [
-      { compte: '891100', debit: '5 200 000', credit: '', label: 'Compte de clôture – soldes débiteurs' },
-      { compte: '891200', debit: '', credit: '5 200 000', label: 'Compte de clôture – soldes créditeurs' },
-      { compte: '139000', debit: '', credit: '5 200 000', label: 'Résultat net de l\'exercice (Bénéfice)' },
-      { compte: '130000', debit: '5 200 000', credit: '', label: 'Report à nouveau – exercice N' },
-      { compte: '101000', debit: '', credit: '62 400 000', label: 'Capital social – bilan ouverture N+1' },
-      { compte: '411000', debit: '12 500 000', credit: '', label: 'Créances clients – A-Nouveaux 2027' },
+      { compte: '701000', debit: '12 500 000', credit: '', label: 'Ventes de marchandises – Solde gestion N' },
+      { compte: '601000', debit: '', credit: '7 300 000', label: 'Achats de marchandises – Solde gestion N' },
+      { compte: '131000', debit: '', credit: '5 200 000', label: 'Résultat net de l\'exercice (Bénéfice)' },
+      { compte: '131000', debit: '5 200 000', credit: '', label: 'Affectation vers Réserves / Report à nouveau' },
+      { compte: '121000', debit: '', credit: '5 200 000', label: 'Report à nouveau créditeur' },
+      { compte: '411000', debit: '12 500 000', credit: '', label: 'Créances clients – A-Nouveaux N+1' },
+      { compte: '521000', debit: '49 900 000', credit: '', label: 'Banques locales – A-Nouveaux N+1' },
+      { compte: '101000', debit: '', credit: '62 400 000', label: 'Capital social – A-Nouveaux N+1' },
     ].map(r =>
       `<tr><td style="font-family:monospace;color:#4f46e5;font-weight:bold">${r.compte}</td><td style="text-align:right;color:#991b1b;font-weight:600">${r.debit}</td><td style="text-align:right;color:#166534;font-weight:600">${r.credit}</td><td>${r.label}</td></tr>`
     ).join('');
@@ -2656,7 +2769,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   'Balance des comptes équilibrée (Total Débit = Total Crédit)',
                   'TVA collectée et déductible déclarée et cohérente',
                   'Lettrage des comptes tiers 411/401 effectué à 92%',
-                  'Amortissements des immobilisations passés en OD (681/281)',
+                  'Amortissements des immobilisations passés en OD (681/284)',
                   'Provisions clients douteux constituées (691/491)',
                   'Écarts de stock comptàbilisés (603/311)',
                   'Comptes de régularisation (CCA/PAR/CAP) validés',
@@ -2960,8 +3073,8 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
     setPieceNumber(`FAC-OCR-${Math.floor(Math.random() * 8999 + 1000)}`);
     setWording('Achat de fournitures de bureau — Scan OCR Auto');
     setLines([
-      { accountCode: '601', accountLabel: 'Achats de fournitures & matières', debit: 150000, credit: 0 },
-      { accountCode: '445', accountLabel: 'État, TVA récupérable sur achats', debit: 28875, credit: 0 },
+      { accountCode: '6055', accountLabel: 'Fournitures de bureau non stockables', debit: 150000, credit: 0 },
+      { accountCode: '4452', accountLabel: 'État, TVA récupérable sur achats (19,25%)', debit: 28875, credit: 0 },
       { accountCode: '401', accountLabel: 'Fournisseur PAPETERIE DU CENTRE', debit: 0, credit: 178875 },
     ]);
     addAuditLog('Scan OCR', 'Détection OCR réussie sur facture fournisseur');
@@ -2969,8 +3082,19 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
     setSuccessMessage('Analyse OCR réussie ! Écriture pré-remplie automatiquement.');
   };
 
+  const normalizeSearchText = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  const normalizedSearchAccount = normalizeSearchText(searchAccount);
   const filteredAccounts = accounts.filter((acc) => {
-    const matchSearch = acc.code.includes(searchAccount) || acc.label.toLowerCase().includes(searchAccount.toLowerCase());
+    const matchSearch =
+      !normalizedSearchAccount ||
+      acc.code.toLowerCase().includes(normalizedSearchAccount) ||
+      normalizeSearchText(acc.label).includes(normalizedSearchAccount);
     const matchClass = selectedClass === null || acc.classNum === selectedClass;
     return matchSearch && matchClass;
   });
@@ -2986,8 +3110,382 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
     }
   };
 
-  // Filtrage des écritures pour l'onglet Journaux
-  const filteredJournalEntries = entries.filter((e) => selectedJournalFilter === 'TOUS' || e.journalType === selectedJournalFilter);
+  // Filtrage des écritures pour l'onglet Journaux (par type + recherche multi-champs)
+  const normalizedJournalSearch = normalizeSearchText(journalSearch);
+  const filteredJournalEntries = entries.filter((e) => {
+    const matchesJournal = selectedJournalFilter === 'TOUS' || e.journalType === selectedJournalFilter;
+    if (!matchesJournal) return false;
+    if (!normalizedJournalSearch) return true;
+    const inHeader =
+      normalizeSearchText(e.entryNumber || '').includes(normalizedJournalSearch) ||
+      normalizeSearchText(e.pieceNumber || '').includes(normalizedJournalSearch) ||
+      normalizeSearchText(e.wording || '').includes(normalizedJournalSearch) ||
+      normalizeSearchText(e.date || '').includes(normalizedJournalSearch);
+    const inLines = (e.lines || []).some(
+      (l) =>
+        normalizeSearchText(l.accountCode || '').includes(normalizedJournalSearch) ||
+        normalizeSearchText(l.accountLabel || '').includes(normalizedJournalSearch),
+    );
+    return inHeader || inLines;
+  });
+
+  const handlePrintJournal = (targetJournal: JournalType | 'TOUS' = selectedJournalFilter) => {
+    const journalMeta: Record<JournalType | 'TOUS', { code: string; title: string }> = {
+      TOUS: { code: 'GÉNÉRAL', title: 'LIVRE-JOURNAL CENTRALISÉ (TOUS LES JOURNAUX)' },
+      VENTES: { code: 'VT', title: 'JOURNAL AUXILIAIRE DES VENTES (VT)' },
+      ACHATS: { code: 'AC', title: 'JOURNAL AUXILIAIRE DES ACHATS (AC)' },
+      BANQUE: { code: 'BQ', title: 'JOURNAL AUXILIAIRE DE BANQUE (BQ)' },
+      CAISSE: { code: 'CA', title: 'JOURNAL AUXILIAIRE DE CAISSE (CA)' },
+      SALAIRES: { code: 'SA', title: 'JOURNAL AUXILIAIRE DES SALAIRES (SA)' },
+      OD: { code: 'OD', title: 'JOURNAL DES OPÉRATIONS DIVERSES (OD)' },
+    };
+
+    const meta = journalMeta[targetJournal] || journalMeta.TOUS;
+    const journalEntries = entries
+      .filter((e) => targetJournal === 'TOUS' || e.journalType === targetJournal)
+      .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.entryNumber || '').localeCompare(b.entryNumber || ''));
+
+    const escapeHtml = (val: unknown) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const totalDebitPrint = journalEntries.reduce(
+      (sum, entry) => sum + (entry.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0),
+      0,
+    );
+    const totalCreditPrint = journalEntries.reduce(
+      (sum, entry) => sum + (entry.lines || []).reduce((s, l) => s + (Number(l.credit) || 0), 0),
+      0,
+    );
+    const totalLinesCount = journalEntries.reduce((sum, entry) => sum + (entry.lines?.length || 0), 0);
+    const isJournalBalanced = Math.abs(totalDebitPrint - totalCreditPrint) < 0.01;
+    const showJournalCol = targetJournal === 'TOUS';
+
+    const dates = journalEntries.map((e) => e.date).filter(Boolean).sort();
+    const periodLabel = dates.length > 0 ? `Du ${dates[0]} au ${dates[dates.length - 1]}` : `Exercice ${fiscalYearConfig.current || 2026}`;
+
+    const rowsHtml =
+      journalEntries.length === 0
+        ? `<tr><td colspan="${showJournalCol ? 9 : 8}" style="text-align:center; padding: 24px; color: #64748b; font-style: italic;">Aucune écriture enregistrée dans ce journal pour la période.</td></tr>`
+        : journalEntries
+            .map((entry, entryIdx) => {
+              const rawLines = Array.isArray(entry.lines) ? entry.lines : [];
+              const sortedLines = [...rawLines].sort((a, b) => {
+                const aD = Number(a.debit) || 0;
+                const bD = Number(b.debit) || 0;
+                if (aD > 0 && bD === 0) return -1;
+                if (aD === 0 && bD > 0) return 1;
+                return 0;
+              });
+
+              return sortedLines
+                .map((line, lineIdx) => {
+                  const d = Number(line.debit) || 0;
+                  const c = Number(line.credit) || 0;
+                  const isFirst = lineIdx === 0;
+                  const isCreditOnly = c > 0 && d === 0;
+                  const resolvedLabel =
+                    line.accountLabel ||
+                    accounts.find((a) => a.code === line.accountCode)?.label ||
+                    `Compte ${line.accountCode}`;
+                  const topBorder = isFirst && entryIdx > 0 ? 'border-top: 1.5px solid #94a3b8;' : '';
+                  const bg = entryIdx % 2 === 1 ? 'background:#f8fafc;' : '';
+
+                  return `
+                    <tr style="${topBorder}${bg}">
+                      <td class="mono nowrap">${isFirst ? escapeHtml(entry.date) : ''}</td>
+                      <td class="mono bold nowrap">${isFirst ? escapeHtml(entry.entryNumber) : ''}</td>
+                      <td class="mono nowrap">${isFirst ? escapeHtml(entry.pieceNumber || '—') : ''}</td>
+                      ${showJournalCol ? `<td class="center bold nowrap">${isFirst ? escapeHtml(entry.journalType) : ''}</td>` : ''}
+                      <td class="mono center bold debit-text nowrap">${d > 0 ? escapeHtml(line.accountCode) : '—'}</td>
+                      <td class="mono center bold credit-text nowrap">${c > 0 ? escapeHtml(line.accountCode) : '—'}</td>
+                      <td>
+                        ${isFirst ? `<div class="entry-wording">${escapeHtml(entry.wording)}</div>` : ''}
+                        <div class="${isCreditOnly ? 'credit-indent' : 'account-line'}">
+                          ${isCreditOnly ? '↳ ' : ''}${escapeHtml(resolvedLabel)}${line.description ? ` <span class="muted">(${escapeHtml(line.description)})</span>` : ''}
+                        </div>
+                      </td>
+                      <td class="mono right bold debit-text nowrap">${d > 0 ? escapeHtml(fmtMoney(d)) : '—'}</td>
+                      <td class="mono right bold credit-text nowrap">${c > 0 ? escapeHtml(fmtMoney(c)) : '—'}</td>
+                    </tr>
+                  `;
+                })
+                .join('');
+            })
+            .join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(meta.title)} - ${escapeHtml(companyIdentity.name)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 10px; line-height: 1.35; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #1e1060; padding-bottom: 10px; margin-bottom: 12px; }
+    .company-name { font-size: 15px; font-weight: 900; text-transform: uppercase; color: #1e1060; margin: 0 0 3px 0; }
+    .company-meta { font-size: 9.5px; color: #475569; margin: 1px 0; }
+    .doc-box { text-align: right; }
+    .doc-title { font-size: 13px; font-weight: 900; color: #4c1d95; text-transform: uppercase; margin: 0 0 3px 0; }
+    .doc-sub { font-size: 9.5px; color: #334155; margin: 1px 0; }
+    .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .summary-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; background: #f8fafc; }
+    .summary-label { font-size: 8.5px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+    .summary-value { font-size: 11.5px; font-weight: 800; margin-top: 2px; font-family: Consolas, monospace; }
+    table { width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1; }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    th { background: #1e1060; color: #ffffff; font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.4px; padding: 6px 6px; border: 1px solid #312e81; text-align: left; }
+    td { padding: 5px 6px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #f1f5f9; vertical-align: top; }
+    tfoot td { background: #ede9fe; font-weight: 900; border-top: 2px solid #4c1d95; padding: 7px 6px; font-size: 10.5px; }
+    .mono { font-family: Consolas, 'Courier New', monospace; }
+    .bold { font-weight: 700; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .nowrap { white-space: nowrap; }
+    .debit-text { color: #047857; }
+    .credit-text { color: #be123c; }
+    .entry-wording { font-weight: 700; color: #0f172a; margin-bottom: 2px; }
+    .account-line { color: #334155; font-size: 9.5px; }
+    .credit-indent { color: #475569; font-size: 9.5px; padding-left: 14px; }
+    .muted { color: #64748b; font-style: italic; }
+    .signatures { display: flex; justify-content: space-between; margin-top: 22px; padding-top: 10px; break-inside: avoid; }
+    .sig-box { width: 30%; text-align: center; }
+    .sig-title { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #334155; margin-bottom: 34px; }
+    .sig-line { border-top: 1px dashed #94a3b8; padding-top: 4px; font-size: 8.5px; color: #64748b; }
+    .footer { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 8px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="company-name">${escapeHtml(companyIdentity.name)}</div>
+      <div class="company-meta">Comptabilité Générale — Référentiel SYSCOHADA Révisé (AUDCIF)</div>
+      <div class="company-meta">RCCM : ${escapeHtml(companyIdentity.rccm || '—')} &nbsp;|&nbsp; NIU / NIF : ${escapeHtml(companyIdentity.niu || '—')}</div>
+      ${companyIdentity.address || companyIdentity.city ? `<div class="company-meta">${escapeHtml([companyIdentity.address, companyIdentity.city, companyIdentity.country].filter(Boolean).join(', '))}</div>` : ''}
+    </div>
+    <div class="doc-box">
+      <div class="doc-title">${escapeHtml(meta.title)}</div>
+      <div class="doc-sub"><strong>Exercice :</strong> ${escapeHtml(fiscalYearConfig.current || 2026)} &nbsp;|&nbsp; <strong>Période :</strong> ${escapeHtml(periodLabel)}</div>
+      <div class="doc-sub">Édité le ${escapeHtml(new Date().toLocaleDateString('fr-FR'))} à ${escapeHtml(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</div>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div class="summary-card">
+      <div class="summary-label">Volume d'écritures</div>
+      <div class="summary-value">${journalEntries.length} écriture${journalEntries.length > 1 ? 's' : ''} (${totalLinesCount} lignes)</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">Total Débit</div>
+      <div class="summary-value debit-text">${escapeHtml(fmtMoney(totalDebitPrint))}</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">Total Crédit</div>
+      <div class="summary-value credit-text">${escapeHtml(fmtMoney(totalCreditPrint))}</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">Contrôle Partie Double</div>
+      <div class="summary-value" style="color:${isJournalBalanced ? '#047857' : '#be123c'};">${isJournalBalanced ? 'ÉQUILIBRÉ (0 FCFA)' : `ÉCART (${escapeHtml(fmtMoney(Math.abs(totalDebitPrint - totalCreditPrint)))})`}</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 72px;">Date</th>
+        <th style="width: 96px;">N° Écriture</th>
+        <th style="width: 88px;">N° Pièce</th>
+        ${showJournalCol ? '<th style="width: 66px; text-align:center;">Journal</th>' : ''}
+        <th style="width: 72px; text-align:center;">Cpte Débit</th>
+        <th style="width: 72px; text-align:center;">Cpte Crédit</th>
+        <th>Libellé d'écriture &amp; Intitulé du Compte</th>
+        <th style="width: 105px; text-align:right;">Débit (FCFA)</th>
+        <th style="width: 105px; text-align:right;">Crédit (FCFA)</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="${showJournalCol ? 7 : 6}">TOTAUX DU JOURNAL ${escapeHtml(meta.code)} (${journalEntries.length} écriture${journalEntries.length > 1 ? 's' : ''})</td>
+        <td class="mono right debit-text nowrap">${escapeHtml(fmtMoney(totalDebitPrint))}</td>
+        <td class="mono right credit-text nowrap">${escapeHtml(fmtMoney(totalCreditPrint))}</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="signatures">
+    <div class="sig-box">
+      <div class="sig-title">Établi par (Le Comptable)</div>
+      <div class="sig-line">Date &amp; Signature</div>
+    </div>
+    <div class="sig-box">
+      <div class="sig-title">Contrôlé par (Chef Comptable)</div>
+      <div class="sig-line">Date &amp; Visa</div>
+    </div>
+    <div class="sig-box">
+      <div class="sig-title">Approuvé par (La Direction)</div>
+      <div class="sig-line">Cachet &amp; Signature</div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>MELO COMPTA — Logiciel conforme SYSCOHADA Révisé</span>
+    <span>Document comptable officiel — ${escapeHtml(meta.title)}</span>
+  </div>
+</body>
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow?.document;
+    if (!frameDoc || !iframe.contentWindow) {
+      document.body.removeChild(iframe);
+      setErrorMessage("Impossible d'initialiser l'impression du journal dans ce navigateur.");
+      return;
+    }
+
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+
+    const triggerPrint = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => {
+          if (iframe.parentNode) {
+            iframe.parentNode.removeChild(iframe);
+          }
+        }, 1500);
+      }
+    };
+
+    setTimeout(triggerPrint, 150);
+    addAuditLog('Impression Journal', `Impression du journal ${meta.code} (${journalEntries.length} écritures)`);
+  };
+
+  const handleDownloadJournalPdf = async (targetJournal: JournalType | 'TOUS' = selectedJournalFilter) => {
+    setErrorMessage(null);
+    try {
+      await api.downloadJournalPdf(targetJournal);
+      const label = targetJournal === 'TOUS' ? 'Livre-Journal complet' : `Journal ${targetJournal}`;
+      setSuccessMessage(`Téléchargement PDF du ${label} démarré.`);
+      addAuditLog('Export PDF Journal', `Téléchargement PDF (${targetJournal})`);
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "Erreur lors du téléchargement PDF du journal.");
+    }
+  };
+
+  const handleDownloadJournalCsv = (targetJournal: JournalType | 'TOUS' = selectedJournalFilter) => {
+    const journalEntries = entries
+      .filter((e) => targetJournal === 'TOUS' || e.journalType === targetJournal)
+      .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.entryNumber || '').localeCompare(b.entryNumber || ''));
+
+    const escapeCsv = (val: unknown) => {
+      const s = String(val ?? '').replace(/\r?\n/g, ' ');
+      return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
+    const headers = [
+      'Date',
+      'N° Écriture',
+      'N° Pièce',
+      'Journal',
+      'Compte Débité',
+      'Compte Crédité',
+      'Libellé Écriture',
+      'Intitulé du Compte',
+      'Débit (FCFA)',
+      'Crédit (FCFA)',
+    ];
+
+    const rows: string[][] = [];
+    let totalD = 0;
+    let totalC = 0;
+
+    journalEntries.forEach((entry) => {
+      const sortedLines = [...(entry.lines || [])].sort((a, b) => {
+        const aD = Number(a.debit) || 0;
+        const bD = Number(b.debit) || 0;
+        if (aD > 0 && bD === 0) return -1;
+        if (aD === 0 && bD > 0) return 1;
+        return 0;
+      });
+
+      sortedLines.forEach((line) => {
+        const d = Number(line.debit) || 0;
+        const c = Number(line.credit) || 0;
+        totalD += d;
+        totalC += c;
+        const resolvedLabel =
+          line.accountLabel ||
+          accounts.find((a) => a.code === line.accountCode)?.label ||
+          `Compte ${line.accountCode}`;
+
+        rows.push([
+          entry.date || '',
+          entry.entryNumber || '',
+          entry.pieceNumber || '',
+          entry.journalType || '',
+          d > 0 ? line.accountCode : '',
+          c > 0 ? line.accountCode : '',
+          entry.wording || '',
+          resolvedLabel,
+          d > 0 ? String(Math.round(d)) : '0',
+          c > 0 ? String(Math.round(c)) : '0',
+        ]);
+      });
+    });
+
+    rows.push([
+      '',
+      '',
+      '',
+      targetJournal,
+      '',
+      '',
+      `TOTAUX (${journalEntries.length} écritures)`,
+      '',
+      String(Math.round(totalD)),
+      String(Math.round(totalC)),
+    ]);
+
+    const csvContent =
+      '\uFEFF' +
+      [headers.map(escapeCsv).join(';'), ...rows.map((r) => r.map(escapeCsv).join(';'))].join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const slug = targetJournal === 'TOUS' ? 'livre-journal-complet' : `journal-${targetJournal.toLowerCase()}`;
+    link.href = url;
+    link.download = `${slug}-${new Date().toISOString().substring(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    const label = targetJournal === 'TOUS' ? 'Livre-Journal complet' : `Journal ${targetJournal}`;
+    setSuccessMessage(`Export Excel (CSV) du ${label} téléchargé (${journalEntries.length} écriture${journalEntries.length > 1 ? 's' : ''}).`);
+    addAuditLog('Export CSV Journal', `Téléchargement Excel/CSV (${targetJournal})`);
+  };
 
   // Extraire la liste des comptes mouvementés dans le Grand Livre
   const grandLivreAccountsMap = new Map<string, { code: string; label: string; debit: number; credit: number }>();
@@ -3009,7 +3507,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
   });
 
   return (
-    <div className="space-y-5 pb-8 animate-in fade-in duration-300">
+    <div className="space-y-4 pb-24 animate-in fade-in duration-300">
 
       {/* Style d'impression Dédié A4 en CSS Natif Multi-Documents */}
       <style>{`
@@ -3038,79 +3536,95 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
         <SyscohadaPedagogicalModal accountCode={pedagogicalCode} onClose={() => setPedagogicalCode(null)} />
       )}
 
-      {/* ── Top Bar Barres d'Actions Principales (10 Boutons) ───────────────── */}
-      <div className="p-4 bg-white rounded-2xl border border-violet-100 shadow-sm space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-violet-600" />
-            <h2 className="text-base font-extrabold text-slate-900">Comptabilité Générale SYSCOHADA</h2>
-            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-700">Suite v3.0</span>
+      {/* ── En-tête Exécutif Comptabilité SYSCOHADA ───────────────────────── */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-5 py-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          {/* Identité du Module */}
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-sm flex-shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-extrabold text-slate-900 tracking-tight">Comptabilité Générale SYSCOHADA</h2>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Exercice {fiscalYearConfig.current || 2026}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                {companyIdentity.name} · Norme SYSCOHADA Révisé (AUDCIF) · {entries.length} écriture{entries.length > 1 ? 's' : ''}
+              </p>
+            </div>
           </div>
-          <div className="text-xs text-slate-500 font-medium">Exercice 2026 — Norme SYSCOHADA Révisé</div>
-        </div>
 
-        {/* 10 Boutons d'Action Principaux */}
-        <div className="flex items-center gap-2 flex-wrap pt-1 border-t border-slate-100">
-          <button
-            onClick={() => { setTab('saisie'); setErrorMessage(null); }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-violet-600 text-white hover:bg-violet-700 transition-colors shadow-sm"
-          >
-            <PlusCircle className="w-3.5 h-3.5" /> Nouvelle écriture
-          </button>
-          <button
-            onClick={() => setImportModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
-          >
-            <Upload className="w-3.5 h-3.5" /> Importer
-          </button>
-          <button
-            onClick={() => setOcrModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
-          >
-            <FileText className="w-3.5 h-3.5" /> Pièce / OCR IA
-          </button>
-          <button
-            onClick={() => { setSuccessMessage('Tous les brouillards du mois ont été validés avec succès !'); addAuditLog('Validation', 'Validation globale des brouillards du mois'); }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" /> Valider
-          </button>
-          <button
-            onClick={() => setClotureModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors"
-          >
-            <Lock className="w-3.5 h-3.5" /> Clôturer / Réouvrir
-          </button>
-          <button
-            onClick={() => setTab('grand-livre')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
-          >
-            <Layers className="w-3.5 h-3.5" /> Grand Livre
-          </button>
-          <button
-            onClick={() => setTab('balance')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
-          >
-            <Scale className="w-3.5 h-3.5" /> Balance
-          </button>
-          <button
-            onClick={() => setTab('journaux')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" /> Journal
-          </button>
-          <button
-            onClick={() => setTab('rapports')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
-          >
-            <Download className="w-3.5 h-3.5" /> Exporter
-          </button>
-          <button
-            onClick={() => setTab('ai-assistant')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-sm hover:opacity-90 transition-opacity"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Assistant IA
-          </button>
+          {/* Actions Globales Essentielles (hiérarchisées, sans doublons d'onglets) */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => { setTab('saisie'); setErrorMessage(null); }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white hover:bg-violet-700 transition-colors shadow-sm"
+            >
+              <PlusCircle className="w-4 h-4" />
+              Nouvelle écriture
+            </button>
+
+            <div className="inline-flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/70 gap-0.5">
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white hover:text-slate-900 hover:shadow-sm transition-all"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                Importer
+              </button>
+              <button
+                type="button"
+                onClick={() => setOcrModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white hover:text-indigo-700 hover:shadow-sm transition-all"
+              >
+                <FileText className="w-3.5 h-3.5 text-indigo-500" />
+                OCR / Pièce
+              </button>
+              <button
+                type="button"
+                onClick={() => setClotureModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white hover:text-rose-700 hover:shadow-sm transition-all"
+              >
+                <Lock className="w-3.5 h-3.5 text-rose-500" />
+                Clôture
+              </button>
+            </div>
+
+            {tab !== 'dashboard' && (
+              <button
+                type="button"
+                onClick={() => setShowKpiStrip((v) => !v)}
+                title={showKpiStrip ? 'Masquer la barre des indicateurs' : 'Afficher la barre des indicateurs'}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  showKpiStrip
+                    ? 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">KPIs</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setTab('ai-assistant')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                tab === 'ai-assistant'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:opacity-95'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              IA Expert
+            </button>
+          </div>
         </div>
       </div>
 
@@ -3621,41 +4135,130 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
         </div>
       )}
 
-      {/* ── Navigation 16 Piliers Métier (Barre d'Onglets Denses) ───────────── */}
-      <div className="flex items-center gap-1 overflow-x-auto p-1.5 bg-white rounded-2xl border border-violet-100 text-xs font-bold">
-        {[
-          { id: 'dashboard', label: 'Vue d\'ensemble' },
-          { id: 'saisie', label: 'Saisie comptable' },
-          { id: 'journaux', label: 'Journaux' },
-          { id: 'plan', label: 'Plan comptable' },
-          { id: 'auxiliaires', label: 'Comptes Tiers' },
-          { id: 'consultation', label: 'Grand Livre & Balances' },
-          { id: 'lettrage', label: 'Lettrage' },
-          { id: 'rapprochement-bancaire', label: 'Rapprochement Banques' },
-          { id: 'fin-periode', label: 'Fin de période' },
-          { id: 'cloture', label: 'Clôture' },
-          { id: 'controles', label: 'Contrôles' },
-          { id: 'analyse', label: 'Analyse & SIG' },
-          { id: 'rapports', label: 'Rapports' },
-          { id: 'parametrages', label: 'Paramétrage' },
-          { id: 'audit', label: 'Piste d\'Audit' },
-          { id: 'ai-assistant', label: 'Assistant IA' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as any)}
-            className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all ${
-              tab === t.id ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* ── Navigation Structurée à 2 Niveaux (4 Pôles Métier — Zéro Débordement) ── */}
+      {(() => {
+        const navGroups: Array<{
+          id: string;
+          label: string;
+          icon: React.ReactNode;
+          tabs: Array<{ id: typeof tab; label: string; icon: React.ReactNode; badge?: string | number }>;
+        }> = [
+          {
+            id: 'operations',
+            label: 'Opérations & Journaux',
+            icon: <FileSpreadsheet className="w-3.5 h-3.5" />,
+            tabs: [
+              { id: 'dashboard', label: "Vue d'ensemble", icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+              { id: 'saisie', label: 'Saisie comptable', icon: <PlusCircle className="w-3.5 h-3.5" /> },
+              { id: 'journaux', label: 'Journaux', icon: <FileSpreadsheet className="w-3.5 h-3.5" />, badge: entries.length },
+              { id: 'auxiliaires', label: 'Comptes Tiers', icon: <Users className="w-3.5 h-3.5" /> },
+            ],
+          },
+          {
+            id: 'livres',
+            label: 'Livres & Référentiel',
+            icon: <BookOpen className="w-3.5 h-3.5" />,
+            tabs: [
+              { id: 'plan', label: 'Plan comptable', icon: <BookOpen className="w-3.5 h-3.5" />, badge: accounts.length || undefined },
+              { id: 'grand-livre', label: 'Grand Livre', icon: <Layers className="w-3.5 h-3.5" /> },
+              { id: 'balance', label: 'Balance Générale', icon: <Scale className="w-3.5 h-3.5" /> },
+            ],
+          },
+          {
+            id: 'revision',
+            label: 'Révision & Clôture',
+            icon: <ShieldCheck className="w-3.5 h-3.5" />,
+            tabs: [
+              { id: 'lettrage', label: 'Lettrage', icon: <CheckSquare className="w-3.5 h-3.5" /> },
+              { id: 'rapprochement-bancaire', label: 'Rapprochement Bancaire', icon: <Landmark className="w-3.5 h-3.5" /> },
+              { id: 'fin-periode', label: 'Fin de période', icon: <Calendar className="w-3.5 h-3.5" /> },
+              { id: 'cloture', label: 'Clôture', icon: <Lock className="w-3.5 h-3.5" /> },
+              { id: 'controles', label: 'Contrôles', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+            ],
+          },
+          {
+            id: 'pilotage',
+            label: 'Pilotage & Conformité',
+            icon: <PieChart className="w-3.5 h-3.5" />,
+            tabs: [
+              { id: 'analyse', label: 'Analyse & SIG', icon: <PieChart className="w-3.5 h-3.5" /> },
+              { id: 'rapports', label: 'Rapports & États', icon: <FileCheck className="w-3.5 h-3.5" /> },
+              { id: 'audit', label: "Piste d'Audit", icon: <Activity className="w-3.5 h-3.5" /> },
+              { id: 'parametrages', label: 'Paramétrage', icon: <Settings className="w-3.5 h-3.5" /> },
+              { id: 'ai-assistant', label: 'Assistant IA', icon: <Sparkles className="w-3.5 h-3.5" /> },
+            ],
+          },
+        ];
+
+        const activeGroup =
+          navGroups.find((g) => g.tabs.some((t) => t.id === tab || (tab === 'consultation' && t.id === 'grand-livre'))) ||
+          navGroups[0];
+
+        return (
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            {/* Niveau 1 : 4 Pôles Métier */}
+            <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-100 bg-slate-50/60">
+              {navGroups.map((group) => {
+                const isActiveGroup = group.id === activeGroup.id;
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isActiveGroup) {
+                        setTab(group.tabs[0].id);
+                      }
+                    }}
+                    className={`flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold transition-all border-b-2 ${
+                      isActiveGroup
+                        ? 'border-violet-600 text-violet-700 bg-white'
+                        : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                    }`}
+                  >
+                    <span className={isActiveGroup ? 'text-violet-600' : 'text-slate-400'}>{group.icon}</span>
+                    <span>{group.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Niveau 2 : Sous-onglets du Pôle Actif (toujours lisibles, sans barre de défilement) */}
+            <div className="flex items-center gap-1.5 flex-wrap px-3 py-2.5 bg-white">
+              {activeGroup.tabs.map((t) => {
+                const isActive = tab === t.id || (tab === 'consultation' && t.id === 'grand-livre');
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                      isActive
+                        ? 'bg-violet-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    <span className={isActive ? 'text-violet-100' : 'text-slate-400'}>{t.icon}</span>
+                    <span>{t.label}</span>
+                    {t.badge !== undefined && (
+                      <span
+                        className={`text-[10px] font-mono font-extrabold px-1.5 py-0.2 rounded-full ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {t.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Messages d'alerte ou succès */}
       {errorMessage && (
-        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-between flex-wrap gap-2">
+        <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
             <span>{errorMessage}</span>
@@ -3665,40 +4268,47 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
               <button
                 type="button"
                 onClick={handleReopenExercice}
-                className="px-3 py-1 rounded-xl bg-rose-600 text-white font-bold text-xs hover:bg-rose-700 transition-colors shadow-sm"
+                className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold text-xs hover:bg-rose-700 transition-colors shadow-sm"
               >
-                🔓 Réouvrir l'exercice comptable
+                Réouvrir l'exercice comptable
               </button>
             )}
-            <button onClick={() => setErrorMessage(null)} className="text-rose-500 hover:text-rose-800">✕</button>
+            <button type="button" onClick={() => setErrorMessage(null)} className="p-1 text-rose-500 hover:text-rose-800 rounded-lg hover:bg-rose-100">
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}
 
       {successMessage && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-between shadow-sm animate-in fade-in duration-200">
+        <div className="px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between shadow-sm animate-in fade-in duration-200">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
             <span>{successMessage}</span>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setTab('journaux');
-                setSelectedJournalFilter('TOUS');
-              }}
-              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] transition-colors shadow-sm"
-            >
-              Consulter le Journal →
+            {tab !== 'journaux' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('journaux');
+                  setSelectedJournalFilter('TOUS');
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] transition-colors shadow-sm"
+              >
+                Consulter le Journal
+                <ChevronRight className="w-3 h-3" />
+              </button>
+            )}
+            <button type="button" onClick={() => setSuccessMessage(null)} className="p-1 text-emerald-600 hover:text-emerald-900 rounded-lg hover:bg-emerald-100">
+              <X className="w-3.5 h-3.5" />
             </button>
-            <button onClick={() => setSuccessMessage(null)} className="p-1 text-emerald-500 hover:text-emerald-800 font-extrabold text-sm">✕</button>
           </div>
         </div>
       )}
 
-      {/* ── TABLEAU DE BORD SUPÉRIEUR (7 Indicateurs Métier) ───────────────── */}
-      {tab !== 'dashboard' && (() => {
+      {/* ── BARRE D'INDICATEURS FINANCIERS UNIFIÉE (Repliable) ─────────────── */}
+      {tab !== 'dashboard' && showKpiStrip && (() => {
         const todayStr = new Date().toISOString().substring(0, 10);
         const entriesToday = entries.filter(e => e.date === todayStr || e.createdAt?.toString().startsWith(todayStr)).length;
         const caToday = entries
@@ -3714,37 +4324,29 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
         const produits = balanceRows.filter(b => b.code.startsWith('7')).reduce((sum, b) => sum + (b.soldeCrediteur - b.soldeDebiteur), 0);
         const resultatProvisoire = produits - charges;
 
+        const kpis = [
+          { label: 'Écritures du jour', value: String(entriesToday), tone: 'text-slate-900' },
+          { label: 'CA du jour', value: fmtMoney(caToday), tone: 'text-emerald-700' },
+          { label: 'TVA Collectée', value: fmtMoney(tvaCollectee), tone: 'text-violet-700' },
+          { label: 'TVA Déductible', value: fmtMoney(tvaDeductible), tone: 'text-indigo-700' },
+          { label: 'Solde Banque', value: fmtMoney(banqueSolde), tone: banqueSolde >= 0 ? 'text-blue-700' : 'text-rose-600' },
+          { label: 'Solde Caisse', value: fmtMoney(caisseSolde), tone: caisseSolde >= 0 ? 'text-amber-700' : 'text-rose-600' },
+          { label: 'Résultat Prov.', value: fmtMoney(resultatProvisoire), tone: resultatProvisoire >= 0 ? 'text-emerald-700' : 'text-rose-600' },
+        ];
+
         return (
-          <div className="grid grid-cols-2 md:grid-cols-7 gap-3 p-4 bg-slate-50 border border-slate-200 rounded-3xl shadow-sm">
-            <div className="p-3 bg-white rounded-2xl border border-slate-100 text-center space-y-1">
-              <div className="text-[9px] font-extrabold text-slate-400 uppercase">Écritures du jour</div>
-              <div className="text-sm font-black text-slate-800 font-mono">{entriesToday}</div>
-            </div>
-            <div className="p-3 bg-white rounded-2xl border border-slate-100 text-center space-y-1">
-              <div className="text-[9px] font-extrabold text-slate-400 uppercase">CA du jour</div>
-              <div className="text-sm font-black text-emerald-600 font-mono">{caToday.toLocaleString('fr-FR')} FCFA</div>
-            </div>
-            <div className="p-3 bg-white rounded-2xl border border-slate-100 text-center space-y-1">
-              <div className="text-[9px] font-extrabold text-slate-400 uppercase">TVA Collectée</div>
-              <div className="text-sm font-black text-violet-600 font-mono">{tvaCollectee.toLocaleString('fr-FR')} FCFA</div>
-            </div>
-            <div className="p-3 bg-white rounded-2xl border border-slate-100 text-center space-y-1">
-              <div className="text-[9px] font-extrabold text-slate-400 uppercase">TVA Déductible</div>
-              <div className="text-sm font-black text-indigo-600 font-mono">{tvaDeductible.toLocaleString('fr-FR')} FCFA</div>
-            </div>
-            <div className="p-3 bg-white rounded-2xl border border-slate-100 text-center space-y-1">
-              <div className="text-[9px] font-extrabold text-slate-400 uppercase">Solde Banque</div>
-              <div className="text-sm font-black text-blue-600 font-mono">{banqueSolde.toLocaleString('fr-FR')} FCFA</div>
-            </div>
-            <div className="p-3 bg-white rounded-2xl border border-slate-100 text-center space-y-1">
-              <div className="text-[9px] font-extrabold text-slate-400 uppercase">Solde Caisse</div>
-              <div className="text-sm font-black text-amber-600 font-mono">{caisseSolde.toLocaleString('fr-FR')} FCFA</div>
-            </div>
-            <div className="p-3 bg-white rounded-2xl border border-slate-100 text-center space-y-1">
-              <div className="text-[9px] font-extrabold text-slate-400 uppercase">Résultat Prov.</div>
-              <div className={`text-sm font-black font-mono ${resultatProvisoire >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                {resultatProvisoire.toLocaleString('fr-FR')} FCFA
-              </div>
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+              {kpis.map((kpi) => (
+                <div key={kpi.label} className="px-3.5 py-2.5 flex flex-col justify-center">
+                  <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider truncate">
+                    {kpi.label}
+                  </span>
+                  <span className={`text-xs font-extrabold font-mono tabular-nums mt-0.5 truncate ${kpi.tone}`}>
+                    {kpi.value}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         );
@@ -4166,7 +4768,16 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   type="text"
                   placeholder="ex: Achat fournitures bureau 150 000 FCFA"
                   value={aiWordingPrompt}
-                  onChange={(e) => setAiWordingPrompt(e.target.value)}
+                  onChange={(e) => {
+                    setAiWordingPrompt(e.target.value);
+                    if (aiError) setAiError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAiGenerateEntry();
+                    }
+                  }}
                   className="sm:col-span-7 p-2.5 rounded-xl border border-violet-400 bg-white/10 placeholder-violet-200 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-violet-300"
                 />
                 <input
@@ -4174,6 +4785,12 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   placeholder="Montant (FCFA)"
                   value={aiAmountPrompt}
                   onChange={(e) => setAiAmountPrompt(e.target.value === '' ? '' : Number(e.target.value))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAiGenerateEntry();
+                    }
+                  }}
                   className="sm:col-span-3 p-2.5 rounded-xl border border-violet-400 bg-white/10 placeholder-violet-200 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-violet-300"
                 />
                 <button
@@ -4185,6 +4802,12 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   {aiGenerating ? 'Analyse...' : 'Générer'}
                 </button>
               </div>
+              {aiError && (
+                <div className="p-3 bg-rose-500/20 rounded-2xl border border-rose-300/40 text-[11px] text-rose-100 font-semibold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-300 flex-shrink-0" />
+                  <span>{aiError}</span>
+                </div>
+              )}
               {aiExplanation && (
                 <div className="p-3 bg-white/10 rounded-2xl border border-white/10 text-[11px] space-y-1">
                   <strong className="block text-amber-200">Explication SYSCOHADA :</strong>
@@ -4609,22 +5232,32 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 </span>
               </div>
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {lines.map((line, i) => (
-                  <div key={i} className="p-2 border-l-4 border-violet-600 bg-slate-50/60 rounded-r-xl text-[11px] font-mono flex justify-between items-start">
-                    <div className="space-y-0.5 max-w-[65%]">
-                      <div className="font-extrabold text-violet-700">{line.accountCode}</div>
-                      <div className="text-[10px] text-slate-500 font-bold truncate">{line.accountLabel}</div>
-                      {line.costCenter && <div className="text-[9px] text-slate-400">Analytique: {line.costCenter}</div>}
-                    </div>
-                    <div className="text-right font-bold text-xs space-y-0.5">
-                      {Number(line.debit) > 0 && <div className="text-emerald-600">D: {fmtMoney(line.debit)}</div>}
-                      {Number(line.credit) > 0 && <div className="text-rose-600">C: {fmtMoney(line.credit)}</div>}
-                    </div>
-                  </div>
-                ))}
+                {[...lines]
+                  .sort((a, b) => ((Number(b.debit) > 0 ? 1 : 0) - (Number(a.debit) > 0 ? 1 : 0)))
+                  .map((line, i) => {
+                    const isCredit = Number(line.credit) > 0 && !(Number(line.debit) > 0);
+                    return (
+                      <div key={i} className={`p-2 border-l-4 ${isCredit ? 'border-indigo-500 ml-3 bg-indigo-50/30' : 'border-violet-600 bg-slate-50/60'} rounded-r-xl text-[11px] font-mono flex justify-between items-start`}>
+                        <div className="space-y-0.5 max-w-[65%]">
+                          <div className="font-extrabold text-violet-700">{line.accountCode}</div>
+                          <div className="text-[10px] text-slate-500 font-bold truncate">{line.accountLabel}</div>
+                          {line.costCenter && <div className="text-[9px] text-slate-400">Analytique: {line.costCenter}</div>}
+                        </div>
+                        <div className="text-right font-bold text-xs space-y-0.5">
+                          {Number(line.debit) > 0 && <div className="text-emerald-600">D: {fmtMoney(line.debit)}</div>}
+                          {Number(line.credit) > 0 && <div className="text-rose-600">C: {fmtMoney(line.credit)}</div>}
+                        </div>
+                      </div>
+                    );
+                  })}
                 {lines.length === 0 && (
                   <div className="text-center py-4 text-xs italic text-slate-400">
                     Aucune ligne d'écriture saisie.
+                  </div>
+                )}
+                {journalType === 'CAISSE' && lines.some(l => l.accountCode.startsWith('571') && (Number(l.debit) > 1000000 || Number(l.credit) > 1000000)) && (
+                  <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
+                    ⚠️ Alerte SYSCOHADA : règlement en espèces supérieur au seuil légal de 1 000 000 FCFA.
                   </div>
                 )}
               </div>
@@ -4635,9 +5268,14 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 border-b border-white/10 pb-2">Synthèse Financière</h4>
               
               {(() => {
-                const htVal = lines.filter(l => l.accountCode.startsWith('60') || l.accountCode.startsWith('70')).reduce((sum, l) => sum + (Number(l.debit) || Number(l.credit) || 0), 0);
-                const tvaVal = lines.filter(l => l.accountCode.startsWith('445') || l.accountCode.startsWith('443')).reduce((sum, l) => sum + (Number(l.debit) || Number(l.credit) || 0), 0);
-                const ttcVal = isBalanced ? Math.max(totalDebit, totalCredit) : totalDebit + totalCredit;
+                const tvaVal = lines
+                  .filter(l => l.accountCode.startsWith('445') || l.accountCode.startsWith('443'))
+                  .reduce((sum, l) => sum + (Number(l.debit) || Number(l.credit) || 0), 0);
+                const htBaseLines = lines.filter(l => /^(6[0-8]|7[0-8]|2[1-7])/.test(l.accountCode));
+                const htVal = htBaseLines.length > 0
+                  ? htBaseLines.reduce((sum, l) => sum + (Number(l.debit) || Number(l.credit) || 0), 0)
+                  : Math.max(0, (isBalanced ? Math.max(totalDebit, totalCredit) : totalDebit) - tvaVal);
+                const ttcVal = isBalanced ? Math.max(totalDebit, totalCredit) : Math.max(totalDebit, totalCredit);
                 
                 return (
                   <div className="space-y-2.5 font-mono text-xs">
@@ -4913,113 +5551,462 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
 
       {/* ── TAB 3: Journaux Comptables ───────────────────────────────────────── */}
       {tab === 'journaux' && (
-        <div className="p-6 bg-white rounded-3xl border border-violet-100 shadow-sm space-y-5">
-          <div className="flex items-center justify-between border-b pb-3 flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-violet-600" />
-              <h3 className="text-sm font-extrabold text-slate-900">Consultation des Journaux Auxiliaires SYSCOHADA</h3>
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-6">
+          {/* En-tête de section & Barre d'export unifiée */}
+          <div className="flex items-start sm:items-center justify-between border-b border-slate-100 pb-4 flex-wrap gap-3">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center">
+                  <FileSpreadsheet className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">
+                    Journaux Auxiliaires &amp; Livre-Journal SYSCOHADA
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Exercice {fiscalYearConfig.current || 2026} · 6 journaux ouverts · {entries.length} écriture{entries.length > 1 ? 's' : ''} au total
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="text-xs text-slate-500 font-medium">Exercice 2026 — 6 Journaux Ouverts</div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="inline-flex items-center bg-slate-100/80 p-1 rounded-xl border border-slate-200/70 gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadJournalPdf(selectedJournalFilter)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-slate-700 hover:text-rose-700 border border-slate-200/80 font-bold text-xs shadow-sm transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 text-rose-500" />
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadJournalCsv(selectedJournalFilter)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-slate-700 hover:text-emerald-700 border border-slate-200/80 font-bold text-xs shadow-sm transition-colors"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  Excel (CSV)
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => handlePrintJournal(selectedJournalFilter)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 text-white font-bold text-xs hover:bg-violet-700 transition-colors shadow-sm"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                {selectedJournalFilter === 'TOUS'
+                  ? 'Imprimer le Livre-Journal'
+                  : `Imprimer ${selectedJournalFilter}`}
+              </button>
+            </div>
           </div>
 
-          {/* Filtres par Journal */}
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {[
-              { id: 'TOUS', label: 'Tous les Journaux' },
-              { id: 'VENTES', label: '🛍️ Ventes (VT)' },
-              { id: 'ACHATS', label: '🛒 Achats (AC)' },
-              { id: 'BANQUE', label: '🏦 Banque (BQ)' },
-              { id: 'CAISSE', label: '💵 Caisse (CA)' },
-              { id: 'SALAIRES', label: '👥 Salaires (SA)' },
-              { id: 'OD', label: '📑 Opérations Diverses (OD)' },
-            ].map((j) => (
+          {/* Sélecteur & Cartes Exécutives des 6 Journaux */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <button
-                key={j.id}
-                onClick={() => setSelectedJournalFilter(j.id as any)}
-                className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${
-                  selectedJournalFilter === j.id ? 'bg-violet-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                type="button"
+                onClick={() => setSelectedJournalFilter('TOUS')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                  selectedJournalFilter === 'TOUS'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                {j.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Cartes Synthétiques des 6 Journaux */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {[
-              { code: 'VT', name: 'Journal des Ventes', type: 'VENTES', color: '#10B981', bg: '#ECFDF5' },
-              { code: 'AC', name: 'Journal des Achats', type: 'ACHATS', color: '#EF4444', bg: '#FEF2F2' },
-              { code: 'BQ', name: 'Journal de Banque', type: 'BANQUE', color: '#3B82F6', bg: '#EFF6FF' },
-              { code: 'CA', name: 'Journal de Caisse', type: 'CAISSE', color: '#F59E0B', bg: '#FFFBEB' },
-              { code: 'SA', name: 'Journal des Salaires', type: 'SALAIRES', color: '#8B5CF6', bg: '#F5F3FF' },
-              { code: 'OD', name: 'Opérations Diverses', type: 'OD', color: '#64748B', bg: '#F8FAFC' },
-            ].map((j) => {
-              const count = entries.filter((e) => e.journalType === j.type).length;
-              return (
-                <div
-                  key={j.code}
-                  onClick={() => setSelectedJournalFilter(j.type as any)}
-                  className={`p-3 rounded-2xl border cursor-pointer transition-all ${
-                    selectedJournalFilter === j.type ? 'ring-2 ring-violet-500 shadow-md' : 'hover:border-violet-200'
+                <Layers className="w-3.5 h-3.5" />
+                <span>Tous les journaux (Centralisé)</span>
+                <span
+                  className={`font-mono text-[10px] px-1.5 py-0.5 rounded-full ${
+                    selectedJournalFilter === 'TOUS' ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200'
                   }`}
-                  style={{ background: j.bg }}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded" style={{ background: `${j.color}20`, color: j.color }}>
-                      {j.code}
-                    </span>
-                    <span className="text-[9px] font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">OUVERT</span>
+                  {entries.length}
+                </span>
+              </button>
+              <span className="text-[11px] text-slate-400 font-medium">
+                Sélectionnez un journal auxiliaire ou utilisez ses raccourcis d'export
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+              {[
+                { code: 'VT', name: 'Ventes', fullName: 'Journal des Ventes', type: 'VENTES' as JournalType, accent: '#10B981', iconBg: 'bg-emerald-50 text-emerald-600', icon: <ShoppingBag className="w-4 h-4" /> },
+                { code: 'AC', name: 'Achats', fullName: 'Journal des Achats', type: 'ACHATS' as JournalType, accent: '#F43F5E', iconBg: 'bg-rose-50 text-rose-600', icon: <ShoppingCart className="w-4 h-4" /> },
+                { code: 'BQ', name: 'Banque', fullName: 'Journal de Banque', type: 'BANQUE' as JournalType, accent: '#3B82F6', iconBg: 'bg-blue-50 text-blue-600', icon: <Landmark className="w-4 h-4" /> },
+                { code: 'CA', name: 'Caisse', fullName: 'Journal de Caisse', type: 'CAISSE' as JournalType, accent: '#F59E0B', iconBg: 'bg-amber-50 text-amber-600', icon: <Wallet className="w-4 h-4" /> },
+                { code: 'SA', name: 'Salaires', fullName: 'Journal des Salaires', type: 'SALAIRES' as JournalType, accent: '#8B5CF6', iconBg: 'bg-violet-50 text-violet-600', icon: <Users className="w-4 h-4" /> },
+                { code: 'OD', name: 'Opérations Div.', fullName: 'Opérations Diverses', type: 'OD' as JournalType, accent: '#64748B', iconBg: 'bg-slate-100 text-slate-600', icon: <FileText className="w-4 h-4" /> },
+              ].map((j) => {
+                const jEntries = entries.filter((e) => e.journalType === j.type);
+                const count = jEntries.length;
+                const volume = jEntries.reduce(
+                  (sum, e) => sum + (e.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0),
+                  0,
+                );
+                const isSelected = selectedJournalFilter === j.type;
+
+                return (
+                  <div
+                    key={j.code}
+                    onClick={() => setSelectedJournalFilter(isSelected ? 'TOUS' : j.type)}
+                    className={`group rounded-2xl border bg-white p-3.5 cursor-pointer transition-all flex flex-col justify-between ${
+                      isSelected
+                        ? 'border-violet-500 ring-2 ring-violet-500/20 shadow-md'
+                        : 'border-slate-200/80 hover:border-slate-300 hover:shadow-sm'
+                    }`}
+                    style={{ borderTopWidth: '3px', borderTopColor: isSelected ? '#7C3AED' : j.accent }}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${j.iconBg}`}>
+                          {j.icon}
+                        </div>
+                        <span className="text-[10px] font-mono font-extrabold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                          {j.code}
+                        </span>
+                      </div>
+                      <div className="mt-2.5">
+                        <div className="text-xs font-extrabold text-slate-900 truncate" title={j.fullName}>
+                          {j.name}
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1 mt-1">
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {count} écriture{count > 1 ? 's' : ''}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-slate-700 tabular-nums truncate">
+                            {volume > 0 ? fmtMoney(volume) : '0 FCFA'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1 mt-3 pt-2.5 border-t border-slate-100">
+                      <button
+                        type="button"
+                        title={`Imprimer le ${j.fullName} (${j.code})`}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handlePrintJournal(j.type);
+                        }}
+                        className="py-1 rounded-lg bg-slate-50 hover:bg-violet-50 text-slate-600 hover:text-violet-700 text-[10px] font-bold inline-flex items-center justify-center transition-colors"
+                      >
+                        <Printer className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title={`Télécharger le ${j.fullName} (${j.code}) en PDF`}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handleDownloadJournalPdf(j.type);
+                        }}
+                        className="py-1 rounded-lg bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-[10px] font-bold inline-flex items-center justify-center transition-colors"
+                      >
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        title={`Télécharger le ${j.fullName} (${j.code}) en Excel (CSV)`}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handleDownloadJournalCsv(j.type);
+                        }}
+                        className="py-1 rounded-lg bg-slate-50 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 text-[10px] font-bold inline-flex items-center justify-center transition-colors"
+                      >
+                        CSV
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-xs font-extrabold text-slate-900 mt-2 truncate">{j.name}</div>
-                  <div className="text-[10px] font-bold text-slate-500 mt-0.5">{count} écriture{count > 1 ? 's' : ''}</div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
-          {/* Tableau des Écritures du Journal Sélectionné */}
-          <div className="space-y-2 pt-2">
-            <h4 className="text-xs font-extrabold uppercase text-slate-700">
-              {selectedJournalFilter === 'TOUS' ? 'Toutes les Écritures Centralisées' : `Écritures du Journal (${selectedJournalFilter})`}
-            </h4>
+          {/* Tableau des Écritures du Journal Sélectionné (Format Livre-Journal SYSCOHADA) */}
+          <div className="space-y-3 pt-1">
+            {(() => {
+              const journalTotalDebit = filteredJournalEntries.reduce(
+                (acc, entry) => acc + (entry.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0),
+                0,
+              );
+              const journalTotalCredit = filteredJournalEntries.reduce(
+                (acc, entry) => acc + (entry.lines || []).reduce((s, l) => s + (Number(l.credit) || 0), 0),
+                0,
+              );
+              const journalBalanced = Math.abs(journalTotalDebit - journalTotalCredit) < 0.01;
 
-            {filteredJournalEntries.length === 0 ? (
-              <div className="text-xs italic text-center py-8 text-slate-400 bg-slate-50 rounded-2xl border border-slate-100">
-                Aucune écriture enregistrée pour ce journal.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="uppercase font-semibold text-[10px] text-slate-400 border-b">
-                    <tr>
-                      <th className="p-2.5">N° Écriture</th>
-                      <th className="p-2.5">Date</th>
-                      <th className="p-2.5">N° Pièce</th>
-                      <th className="p-2.5">Journal</th>
-                      <th className="p-2.5">Libellé d'écriture</th>
-                      <th className="p-2.5 text-right">Lignes (Comptes)</th>
-                      <th className="p-2.5 text-right">Statut</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredJournalEntries.map((e) => (
-                      <tr key={e.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="p-2.5 font-mono font-bold text-violet-600">{e.entryNumber}</td>
-                        <td className="p-2.5 font-mono text-slate-500">{e.date}</td>
-                        <td className="p-2.5 font-mono text-slate-700 font-bold">{e.pieceNumber}</td>
-                        <td className="p-2.5 font-bold text-slate-800">{e.journalType}</td>
-                        <td className="p-2.5 text-slate-800">{e.wording}</td>
-                        <td className="p-2.5 text-right font-mono font-bold text-slate-700">{e.lines?.length || 0} lignes</td>
-                        <td className="p-2.5 text-right">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ Validée</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+              return (
+                <>
+                  {/* Barre d'outils du tableau : Titre + Recherche + Totaux */}
+                  <div className="flex items-center justify-between flex-wrap gap-3 bg-slate-50/80 border border-slate-200/70 rounded-2xl px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+                        {selectedJournalFilter === 'TOUS'
+                          ? 'Livre-Journal Centralisé'
+                          : `Journal Auxiliaire — ${selectedJournalFilter}`}
+                      </h4>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">
+                        {filteredJournalEntries.length} écriture{filteredJournalEntries.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 flex-wrap flex-1 justify-end">
+                      {/* Recherche rapide dans le journal */}
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={journalSearch}
+                          onChange={(e) => setJournalSearch(e.target.value)}
+                          placeholder="Filtrer par compte, libellé, pièce..."
+                          className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-medium text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400"
+                        />
+                        {journalSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setJournalSearch('')}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {filteredJournalEntries.length > 0 && (
+                        <div className="flex items-center gap-2 text-[11px] font-mono font-bold tabular-nums">
+                          <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                            Débit : {fmtMoney(journalTotalDebit)}
+                          </span>
+                          <span className="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 border border-rose-200/80">
+                            Crédit : {fmtMoney(journalTotalCredit)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {filteredJournalEntries.length === 0 ? (
+                    <div className="text-xs text-center py-12 text-slate-500 bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 space-y-2">
+                      <FileSpreadsheet className="w-7 h-7 text-slate-300 mx-auto" />
+                      <div className="font-semibold">
+                        {journalSearch
+                          ? `Aucune écriture ne correspond à « ${journalSearch} ».`
+                          : 'Aucune écriture enregistrée pour ce journal.'}
+                      </div>
+                      {journalSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setJournalSearch('')}
+                          className="text-violet-600 hover:text-violet-700 font-bold underline"
+                        >
+                          Effacer la recherche
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200/90 shadow-sm">
+                      <table className="w-full text-left text-xs">
+                        <thead className="uppercase font-bold text-[10px] tracking-wider text-slate-500 bg-slate-50 border-b border-slate-200">
+                          <tr>
+                            <th className="px-3 py-3">Date</th>
+                            <th className="px-3 py-3">N° Écriture / Pièce</th>
+                            <th className="px-3 py-3">Journal</th>
+                            <th className="px-3 py-3 text-center">Compte Débité</th>
+                            <th className="px-3 py-3 text-center">Compte Crédité</th>
+                            <th className="px-3 py-3">Libellé &amp; Intitulé du Compte</th>
+                            <th className="px-3 py-3 text-right">Débit</th>
+                            <th className="px-3 py-3 text-right">Crédit</th>
+                            <th className="px-3 py-3 text-right">Statut</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredJournalEntries.map((e, entryIdx) => {
+                            const rawLines = Array.isArray(e.lines) ? e.lines : [];
+                            const sortedLines = [...rawLines].sort((a, b) => {
+                              const aDebit = Number(a.debit) || 0;
+                              const bDebit = Number(b.debit) || 0;
+                              if (aDebit > 0 && bDebit === 0) return -1;
+                              if (aDebit === 0 && bDebit > 0) return 1;
+                              return 0;
+                            });
+                            const entryBg = entryIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40';
+
+                            if (sortedLines.length === 0) {
+                              return (
+                                <tr key={e.id} className={`${entryBg} hover:bg-violet-50/30 transition-colors border-t border-slate-200`}>
+                                  <td className="px-3 py-2.5 font-mono text-slate-500">{e.date}</td>
+                                  <td className="px-3 py-2.5 font-mono">
+                                    <div className="font-bold text-violet-700">{e.entryNumber}</div>
+                                    <div className="text-[10px] text-slate-400">{e.pieceNumber}</div>
+                                  </td>
+                                  <td className="px-3 py-2.5 font-bold text-slate-700">{e.journalType}</td>
+                                  <td className="px-3 py-2.5 text-center text-slate-300">—</td>
+                                  <td className="px-3 py-2.5 text-center text-slate-300">—</td>
+                                  <td className="px-3 py-2.5 text-slate-800 font-semibold">{e.wording}</td>
+                                  <td className="px-3 py-2.5 text-right font-mono text-slate-300">—</td>
+                                  <td className="px-3 py-2.5 text-right font-mono text-slate-300">—</td>
+                                  <td className="px-3 py-2.5 text-right">
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                                      <CheckCircle2 className="w-3 h-3" /> Validée
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            }
+
+                            return (
+                              <React.Fragment key={e.id}>
+                                {sortedLines.map((line, lineIdx) => {
+                                  const debitVal = Number(line.debit) || 0;
+                                  const creditVal = Number(line.credit) || 0;
+                                  const isDebit = debitVal > 0;
+                                  const isCredit = creditVal > 0;
+                                  const isFirstLine = lineIdx === 0;
+                                  const resolvedLabel =
+                                    line.accountLabel ||
+                                    accounts.find((a) => a.code === line.accountCode)?.label ||
+                                    `Compte ${line.accountCode}`;
+
+                                  return (
+                                    <tr
+                                      key={line.id || `${e.id}-${lineIdx}`}
+                                      className={`${entryBg} hover:bg-violet-50/40 transition-colors ${
+                                        isFirstLine && entryIdx > 0 ? 'border-t-2 border-slate-200/90' : ''
+                                      }`}
+                                    >
+                                      <td className="px-3 py-2.5 font-mono text-slate-500 whitespace-nowrap align-top">
+                                        {isFirstLine ? e.date : ''}
+                                      </td>
+                                      <td className="px-3 py-2.5 font-mono whitespace-nowrap align-top">
+                                        {isFirstLine && (
+                                          <>
+                                            <div className="font-bold text-violet-700">{e.entryNumber}</div>
+                                            {e.pieceNumber && (
+                                              <div className="text-[10px] text-slate-400 font-medium">{e.pieceNumber}</div>
+                                            )}
+                                          </>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-2.5 whitespace-nowrap align-top">
+                                        {isFirstLine ? (
+                                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold tracking-wide">
+                                            {e.journalType}
+                                          </span>
+                                        ) : null}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-center whitespace-nowrap align-top">
+                                        {isDebit ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => setPedagogicalCode(line.accountCode)}
+                                            title="Voir la règle SYSCOHADA de ce compte"
+                                            className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono font-extrabold hover:bg-emerald-100 transition-colors"
+                                          >
+                                            {line.accountCode}
+                                          </button>
+                                        ) : (
+                                          <span className="text-slate-300 font-mono">—</span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-center whitespace-nowrap align-top">
+                                        {isCredit ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => setPedagogicalCode(line.accountCode)}
+                                            title="Voir la règle SYSCOHADA de ce compte"
+                                            className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono font-extrabold hover:bg-rose-100 transition-colors"
+                                          >
+                                            {line.accountCode}
+                                          </button>
+                                        ) : (
+                                          <span className="text-slate-300 font-mono">—</span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-2.5 align-top">
+                                        {isFirstLine && (
+                                          <div className="font-bold text-slate-900 mb-0.5">{e.wording}</div>
+                                        )}
+                                        <div className={`text-[11px] ${isCredit && !isDebit ? 'pl-4 text-slate-500' : 'text-slate-600'}`}>
+                                          {isCredit && !isDebit && <span className="text-rose-400 mr-1 font-bold">↳</span>}
+                                          <span className="font-medium">{resolvedLabel}</span>
+                                          {line.description && (
+                                            <span className="text-slate-400 italic ml-1.5">({line.description})</span>
+                                          )}
+                                        </div>
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap align-top">
+                                        {isDebit ? (
+                                          <span className="font-bold text-emerald-700">{fmtMoney(debitVal)}</span>
+                                        ) : (
+                                          <span className="text-slate-300">—</span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap align-top">
+                                        {isCredit ? (
+                                          <span className="font-bold text-rose-700">{fmtMoney(creditVal)}</span>
+                                        ) : (
+                                          <span className="text-slate-300">—</span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right whitespace-nowrap align-top">
+                                        {isFirstLine && (
+                                          <div className="inline-flex items-center gap-1.5 justify-end">
+                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                                              <CheckCircle2 className="w-3 h-3" /> Validée
+                                            </span>
+                                            {!String(e.pieceNumber || '').startsWith('EXT-') && !String(e.wording || '').startsWith('Extourne ') && (
+                                              <button
+                                                type="button"
+                                                disabled={reversingEntryId === e.id}
+                                                onClick={() => handleReverseJournalEntry(e)}
+                                                title="Contrepasser (Extourne SYSCOHADA)"
+                                                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 transition-colors disabled:opacity-50"
+                                              >
+                                                <RotateCcw className={`w-2.5 h-2.5 ${reversingEntryId === e.id ? 'animate-spin' : ''}`} />
+                                                <span>Extourner</span>
+                                              </button>
+                                            )}
+                                          </div>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </React.Fragment>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot className="bg-slate-50 border-t-2 border-slate-300 font-extrabold text-xs">
+                          <tr>
+                            <td colSpan={6} className="px-3 py-3 text-slate-800 uppercase tracking-wide">
+                              Totaux du Journal ({filteredJournalEntries.length} écriture{filteredJournalEntries.length > 1 ? 's' : ''})
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                              {fmtMoney(journalTotalDebit)}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
+                              {fmtMoney(journalTotalCredit)}
+                            </td>
+                            <td className="px-3 py-3 text-right whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                                  journalBalanced
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                <Scale className="w-3 h-3" />
+                                {journalBalanced ? 'Équilibré' : 'Écart'}
+                              </span>
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -5028,58 +6015,94 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
       {tab === 'plan' && (
         <div className="p-6 bg-white rounded-3xl border border-violet-100 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3 border-b pb-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <BookOpen className="w-4 h-4 text-violet-600" />
-              <h3 className="text-sm font-extrabold text-slate-900">Plan Comptable Général SYSCOHADA (Classes 1 à 8)</h3>
+              <h3 className="text-sm font-extrabold text-slate-900">Plan Comptable Général SYSCOHADA Révisé (Classes 1 à 9)</h3>
+              <span className="text-[10px] font-extrabold bg-violet-50 text-violet-700 border border-violet-200 px-2.5 py-0.5 rounded-full">
+                {filteredAccounts.length} / {accounts.length} comptes
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <input
                 type="text"
-                placeholder="Rechercher un compte ou libellé..."
+                placeholder="Rechercher par numéro (ex: 6055) ou libellé..."
                 value={searchAccount}
                 onChange={(e) => setSearchAccount(e.target.value)}
-                className="p-2 text-xs font-bold border border-slate-200 rounded-xl w-64"
+                className="p-2 text-xs font-bold border border-slate-200 rounded-xl w-72"
               />
             </div>
           </div>
 
-          {/* Filtres par Classes */}
-          <div className="flex gap-1 overflow-x-auto pb-1">
+          {/* Filtres par Classes (1 à 9) */}
+          <div className="flex gap-1.5 flex-wrap pb-1">
             <button
               onClick={() => setSelectedClass(null)}
-              className={`px-3 py-1 text-xs font-bold rounded-lg ${selectedClass === null ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-colors ${selectedClass === null ? 'bg-violet-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
             >
-              Toutes les classes
+              Toutes ({accounts.length})
             </button>
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((c) => (
-              <button
-                key={c}
-                onClick={() => setSelectedClass(c)}
-                className={`px-3 py-1 text-xs font-bold rounded-lg ${selectedClass === c ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600'}`}
-              >
-                Classe {c}
-              </button>
-            ))}
+            {[
+              { num: 1, title: 'Ressources durables' },
+              { num: 2, title: 'Actif immobilisé' },
+              { num: 3, title: 'Stocks' },
+              { num: 4, title: 'Tiers' },
+              { num: 5, title: 'Trésorerie' },
+              { num: 6, title: 'Charges AO' },
+              { num: 7, title: 'Produits AO' },
+              { num: 8, title: 'HAO' },
+              { num: 9, title: 'Engagements & CAGE' },
+            ].map((c) => {
+              const clsCount = accounts.filter((a) => a.classNum === c.num).length;
+              return (
+                <button
+                  key={c.num}
+                  title={`Classe ${c.num} : ${c.title}`}
+                  onClick={() => setSelectedClass(c.num)}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-colors ${selectedClass === c.num ? 'bg-violet-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                >
+                  Classe {c.num} <span className="opacity-75 font-mono text-[10px]">({clsCount})</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[680px] overflow-y-auto rounded-2xl border border-slate-200">
             <table className="w-full text-left text-xs">
-              <thead className="uppercase font-semibold text-[10px] text-slate-400 border-b">
+              <thead className="uppercase font-semibold text-[10px] text-slate-500 bg-slate-50 border-b border-slate-200 sticky top-0 z-10">
                 <tr>
                   <th className="p-2.5">Code Compte</th>
                   <th className="p-2.5">Intitulé du Compte SYSCOHADA</th>
+                  <th className="p-2.5">Sens</th>
                   <th className="p-2.5">Classe</th>
                   <th className="p-2.5 text-right">Explication Pédagogique</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredAccounts.map((acc) => (
+                {filteredAccounts.map((acc) => {
+                  const isMainGroup = acc.code.length === 2;
+                  const isSubAccount = acc.code.length >= 4;
+                  return (
                   <React.Fragment key={acc.code}>
-                    <tr className="hover:bg-slate-50 transition-colors">
-                      <td className="p-2.5 font-mono font-bold text-violet-600">{acc.code}</td>
-                      <td className="p-2.5 font-bold text-slate-800">{acc.label}</td>
-                      <td className="p-2.5 text-slate-500 font-semibold">Classe {acc.classNum}</td>
-                      <td className="p-2.5 text-right">
+                    <tr className={`transition-colors ${isMainGroup ? 'bg-violet-50/70 hover:bg-violet-100/60' : 'hover:bg-slate-50'}`}>
+                      <td className={`p-2.5 font-mono whitespace-nowrap ${isMainGroup ? 'font-black text-violet-800 text-sm' : isSubAccount ? 'font-bold text-slate-600 pl-6' : 'font-extrabold text-violet-600'}`}>
+                        {acc.code}
+                      </td>
+                      <td className={`p-2.5 ${isMainGroup ? 'font-black text-slate-900 uppercase tracking-wide' : isSubAccount ? 'font-medium text-slate-700 pl-6' : 'font-bold text-slate-800'}`}>
+                        {acc.label}
+                      </td>
+                      <td className="p-2.5 whitespace-nowrap">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          acc.type === 'debit'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : acc.type === 'credit'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          {acc.type === 'debit' ? 'Débit' : acc.type === 'credit' ? 'Crédit' : 'Débit / Crédit'}
+                        </span>
+                      </td>
+                      <td className="p-2.5 text-slate-500 font-semibold whitespace-nowrap">Classe {acc.classNum}</td>
+                      <td className="p-2.5 text-right whitespace-nowrap">
                         <button
                           onClick={() => setPedagogicalCode(acc.code)}
                           className="text-[10px] font-extrabold text-violet-600 bg-violet-50 hover:bg-violet-100 px-2 py-1 rounded-lg transition-colors animate-all"
@@ -5096,7 +6119,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     </tr>
                     {expandedTrendCode === acc.code && (
                       <tr>
-                        <td colSpan={4} className="bg-slate-50/50 p-4 border-y border-slate-100 animate-in fade-in slide-in-from-top-1 duration-150">
+                        <td colSpan={5} className="bg-slate-50/50 p-4 border-y border-slate-100 animate-in fade-in slide-in-from-top-1 duration-150">
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                             <div className="p-3 bg-white border border-slate-200 rounded-2xl shadow-sm">
                               <div className="text-[9px] font-bold text-slate-400 uppercase">Solde Hier</div>
@@ -5127,7 +6150,8 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                       </tr>
                     )}
                   </React.Fragment>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -5371,7 +6395,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
             {/* Personnel Dash */}
             <div className="p-4 rounded-3xl bg-indigo-50 border border-indigo-100 shadow-sm space-y-2 text-xs font-bold text-slate-800">
               <div className="flex justify-between items-center text-indigo-900 border-b pb-1.5 uppercase text-[10px] tracking-wider">
-                <span>Section Personnel (421)</span>
+                <span>Section Personnel (421 Avances / 422 Rémunérations)</span>
                 <span className="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">{tiersList.filter(t => t.type === 'Salarié').length} Employés</span>
               </div>
               <div className="grid grid-cols-2 gap-2 pt-1 font-mono">
@@ -6079,7 +7103,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   id: `mock-l-${idx}`,
                   date: '2026-08-01',
                   accountCode: t.code,
-                  pieceNumber: `VT-M-${t.code}`,
+                  pieceNumber: `${t.type === 'Fournisseur' ? 'AC' : t.type === 'Salarié' ? 'SA' : 'VT'}-M-${t.code}`,
                   wording: `Opération comptable de régul ${t.name}`,
                   debit: t.solde > 0 ? t.solde : 0,
                   credit: t.solde < 0 ? Math.abs(t.solde) : 0,
@@ -7208,12 +8232,12 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                             try {
                               await api.createEntry({
                                 date: new Date().toISOString().substring(0, 10),
-                                journalType: 'OD',
-                                wording: `${rec.label} (Recur)`,
-                                pieceNumber: `REC-${Date.now().toString().substring(8)}`,
+                                journalType: 'ACHATS',
+                                wording: `${rec.label} (Écriture récurrente)`,
+                                pieceNumber: `FAC-REC-${Date.now().toString().substring(8)}`,
                                 lines: [
-                                  { id: '1', accountCode: '622', accountLabel: 'Charges récurrentes', debit: rec.amount, credit: 0 },
-                                  { id: '2', accountCode: '521', accountLabel: 'Banques locales', debit: 0, credit: rec.amount }
+                                  { id: '1', accountCode: '622', accountLabel: 'Loyer et charges locatives', debit: rec.amount, credit: 0 },
+                                  { id: '2', accountCode: '401', accountLabel: 'Fournisseurs, dettes en compte', debit: 0, credit: rec.amount }
                                 ]
                               });
                               setSuccessMessage(`Récurrence [ ${rec.label} ] générée avec succès !`);
@@ -7687,12 +8711,14 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   </thead>
                   <tbody>
                     {[
-                      { compte: '891100', debit: 5200000, credit: 0, label: 'Compte de clôture – soldes débiteurs' },
-                      { compte: '891200', debit: 0, credit: 5200000, label: 'Compte de clôture – soldes créditeurs' },
-                      { compte: '139000', debit: 0, credit: 5200000, label: 'Résultat net de l\'exercice (Bénéfice)' },
-                      { compte: '130000', debit: 5200000, credit: 0, label: 'Report à nouveau – clôture exercice N' },
-                      { compte: '101000', debit: 0, credit: 62400000, label: 'Capital social – bilan d\'ouverture N+1' },
-                      { compte: '411000', debit: 12500000, credit: 0, label: 'Créances clients – A-Nouveaux 2027' },
+                      { compte: '701000', debit: 12500000, credit: 0, label: 'Ventes de marchandises – Solde gestion N' },
+                      { compte: '601000', debit: 0, credit: 7300000, label: 'Achats de marchandises – Solde gestion N' },
+                      { compte: '131000', debit: 0, credit: 5200000, label: 'Résultat net de l\'exercice (Bénéfice)' },
+                      { compte: '131000', debit: 5200000, credit: 0, label: 'Affectation du résultat (Exercice N)' },
+                      { compte: '121000', debit: 0, credit: 5200000, label: 'Report à nouveau créditeur' },
+                      { compte: '411000', debit: 12500000, credit: 0, label: 'Créances clients – A-Nouveaux N+1' },
+                      { compte: '521000', debit: 49900000, credit: 0, label: 'Banques locales – A-Nouveaux N+1' },
+                      { compte: '101000', debit: 0, credit: 62400000, label: 'Capital social – A-Nouveaux N+1' },
                     ].map((row, i) => (
                       <tr key={i} className="border-b border-slate-50">
                         <td className="py-1.5 pr-2 font-mono text-violet-700 font-bold">{row.compte}</td>
@@ -11207,7 +12233,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     <div className="p-3 bg-slate-50 border rounded-2xl space-y-1">
                       <div className="flex justify-between">
                         <span>Fournisseur Orange Cameroun</span>
-                        <span className="text-violet-600 font-black">→ Compte 605000 (Achat énergie/télécom)</span>
+                        <span className="text-violet-600 font-black">→ Compte 626000 (Frais télécoms & Internet)</span>
                       </div>
                       <div className="text-[9px] text-slate-400 font-medium">Journal: ACHATS · TVA déductible standard</div>
                     </div>
@@ -12346,9 +13372,9 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                             setWording('Achat fournitures bureau');
                             setDate(new Date().toISOString().substring(0, 10));
                             setLines([
-                              { accountCode: '605100', accountLabel: 'Fournitures de bureau', debit: 500000, credit: 0 },
-                              { accountCode: '445100', accountLabel: 'TVA récupérable sur achats', debit: 95000, credit: 0 },
-                              { accountCode: '521100', accountLabel: 'Banque Afriland First', debit: 0, credit: 595000 }
+                              { accountCode: '605500', accountLabel: 'Fournitures de bureau non stockables', debit: 500000, credit: 0 },
+                              { accountCode: '445200', accountLabel: 'État, TVA récupérable sur achats', debit: 90000, credit: 0 },
+                              { accountCode: '401100', accountLabel: 'Fournisseurs, dettes en compte', debit: 0, credit: 590000 }
                             ]);
                             setTab('saisie');
                             addAuditLog('Saisie Assistée IA', "Écriture brouillon d'achat de fournitures insérée");
@@ -12597,8 +13623,8 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                           amountTVA: 8100,
                           amountTTC: 53100,
                           lines: [
-                            { acc: '605200', label: 'Fournitures de télécoms (Internet)', deb: 45000, cred: 0 },
-                            { acc: '445100', label: 'TVA déductible sur achats (18%)', deb: 8100, cred: 0 },
+                            { acc: '626000', label: 'Frais de télécommunications et Internet', deb: 45000, cred: 0 },
+                            { acc: '445400', label: 'TVA récupérable sur services extérieurs (18%)', deb: 8100, cred: 0 },
                             { acc: '401100', label: 'Fournisseur Orange Sénégal', deb: 0, cred: 53100 }
                           ]
                         });
