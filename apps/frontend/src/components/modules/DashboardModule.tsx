@@ -15,6 +15,7 @@ import {
   ConformiteSyscohada, HeatmapRisques, MeteoIA, PerformanceBudget, AFaireAujourdhui,
 } from '@financepro/shared';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { ModuleId } from '../Sidebar';
 
 // ─── Formatting Helpers (FCFA & French Decimals) ──────────────────────────────
@@ -799,7 +800,7 @@ const ExecutiveSummaryWidget: React.FC<{ onNavigate?: (module: ModuleId) => void
 };
 
 // ─── Executive Briefing Modal ("✨ Mon Briefing Financier") ─────────────────
-const ExecutiveBriefingModal: React.FC<{ onClose: () => void; onNavigate?: (module: ModuleId) => void }> = ({ onClose, onNavigate }) => {
+const ExecutiveBriefingModal: React.FC<{ userName: string; onClose: () => void; onNavigate?: (module: ModuleId) => void }> = ({ userName, onClose, onNavigate }) => {
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 text-white rounded-3xl p-6 max-w-xl w-full shadow-2xl border border-indigo-500/30 space-y-5 text-left">
@@ -810,7 +811,7 @@ const ExecutiveBriefingModal: React.FC<{ onClose: () => void; onNavigate?: (modu
             </div>
             <div>
               <h3 className="text-sm font-black text-white uppercase tracking-wider">✨ BRIEFING FINANCIER IA (30 SECONDES)</h3>
-              <p className="text-[10px] text-violet-300">Synthèse vocale & décisionnelle pour la Direction Générale</p>
+              <p className="text-[10px] text-violet-300">Synthèse vocale & décisionnelle pour {userName}</p>
             </div>
           </div>
           <button onClick={onClose} className="text-xs font-bold text-slate-400 hover:text-white">✕</button>
@@ -818,7 +819,7 @@ const ExecutiveBriefingModal: React.FC<{ onClose: () => void; onNavigate?: (modu
 
         <div className="p-4 bg-white/5 rounded-2xl border border-white/10 space-y-3 leading-relaxed text-xs">
           <div className="font-extrabold text-violet-200 text-sm flex items-center gap-2">
-            👋 Bonjour Jean-Pierre ! Voici ce que vous devez savoir aujourd'hui :
+            👋 Bonjour {userName} ! Voici ce que vous devez savoir aujourd'hui :
           </div>
 
           <div className="space-y-2 text-slate-200 font-sans">
@@ -1324,6 +1325,8 @@ const DEFAULT_STARTER_METRICS: DashboardMetrics = {
 
 // ─── Component Main ───────────────────────────────────────────────────────────
 export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void }> = ({ onNavigate }) => {
+  const { user } = useAuth();
+  const currentUserName = user?.name || 'Utilisateur';
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -1721,7 +1724,7 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
 
       {/* Modal du Briefing Financier IA 30s */}
       {showExecutiveBriefing && (
-        <ExecutiveBriefingModal onClose={() => setShowExecutiveBriefing(false)} onNavigate={onNavigate} />
+        <ExecutiveBriefingModal userName={currentUserName} onClose={() => setShowExecutiveBriefing(false)} onNavigate={onNavigate} />
       )}
 
       {/* Modal du Générateur de Rapport Financier IA */}
@@ -1733,11 +1736,12 @@ export const DashboardModule: React.FC<{ onNavigate?: (module: ModuleId) => void
       <div className="space-y-3">
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-              Cockpit Financier & Décisionnel ERP <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-extrabold">v3.5 IA Décision</span>
+            <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
+              <span>Bonjour, {currentUserName}</span>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-extrabold">Espace de travail ERP</span>
             </h2>
             <p className="text-xs font-medium text-slate-500 mt-0.5">
-              Pilotage stratégique, Baromètre IA & Diagnostic de gouvernance — Norme SYSCOHADA Révisé
+              Cockpit Financier &amp; Décisionnel — Pilotage stratégique &amp; Baromètre IA · Norme SYSCOHADA Révisé
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">

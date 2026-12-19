@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { AuditLogEntry, AuditLogPage } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 /* ── Mappings criticité & modules ────────────────────────────── */
 export type AuditLevel = 'INFO' | 'NORMALE' | 'SENSIBLE' | 'CRITIQUE';
@@ -193,6 +194,7 @@ const MOCK_HISTORICAL_LOGS: ExtendedAuditEntry[] = [
 ];
 
 export const AuditModule: React.FC = () => {
+  const { user: authUser } = useAuth();
   const [data, setData]                       = useState<AuditLogPage | null>(null);
   const [items, setItems]                     = useState<ExtendedAuditEntry[]>([]);
   const [loading, setLoading]                 = useState(true);
@@ -259,20 +261,31 @@ export const AuditModule: React.FC = () => {
         };
       });
 
-      // Fusionner avec mock historique si peu de logs réels pour démo riche
+      // Fusionner avec mock historique personnalisé pour l'utilisateur actif si peu de logs réels
       const combined = [...mapped];
       MOCK_HISTORICAL_LOGS.forEach(mock => {
         if (!combined.some(c => c.id === mock.id)) {
-          combined.push(mock);
+          const isDemoOwner = mock.userName === 'Dieudonné MELAMEM';
+          combined.push(
+            isDemoOwner && authUser
+              ? { ...mock, userName: authUser.name, userEmail: authUser.email }
+              : mock,
+          );
         }
       });
       // Trier par date décroissante
       combined.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       setItems(combined);
     }).catch(() => {
-      setItems(MOCK_HISTORICAL_LOGS);
+      setItems(
+        MOCK_HISTORICAL_LOGS.map((mock) =>
+          mock.userName === 'Dieudonné MELAMEM' && authUser
+            ? { ...mock, userName: authUser.name, userEmail: authUser.email }
+            : mock,
+        ),
+      );
     }).finally(() => setLoading(false));
-  }, [page, limit, actionFilter, from, to, searchTerm]);
+  }, [page, limit, actionFilter, from, to, searchTerm, authUser]);
 
   useEffect(() => {
     fetchAuditLogs();

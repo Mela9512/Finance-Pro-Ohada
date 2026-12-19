@@ -83,7 +83,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const currentPosteConfig = getWorkPosteConfig(activePoste);
 
-  const { company, companies, switchCompany, createCompany, removeCompany } = useAuth();
+  const { user, company, companies, switchCompany, createCompany, removeCompany } = useAuth();
+  const userDisplayName = user?.name || 'Utilisateur';
+  const userInitials = userDisplayName
+    .split(' ')
+    .filter(Boolean)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase() || 'U';
 
   // Selector states
   const years = ['2026', '2025', '2024'];
@@ -345,14 +353,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="font-extrabold text-white text-base">MC</span>
           </div>
           {!isCollapsed && (
-            <div>
+            <div className="min-w-0">
               <div className="font-black text-white text-sm tracking-wide leading-tight">MELO COMPTA</div>
-              <div className="text-[10px] font-extrabold tracking-widest uppercase" style={{ color: '#A78BFA' }}>
+              <div className="text-[10px] font-extrabold tracking-widest uppercase truncate" style={{ color: '#A78BFA' }}>
                 SYSCOHADA
               </div>
             </div>
           )}
         </div>
+
+        {/* Identité personnelle de l'utilisateur connecté dans son espace de travail */}
+        {!isCollapsed ? (
+          <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07]">
+            <div
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-black text-white shrink-0"
+              style={{ background: 'linear-gradient(135deg, #6B4EFF 0%, #3B82F6 100%)' }}
+            >
+              {userInitials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-none">
+                Espace de travail
+              </div>
+              <div className="text-xs font-extrabold text-white truncate mt-0.5 leading-tight" title={userDisplayName}>
+                {userDisplayName}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            className="w-9 h-9 mx-auto rounded-xl flex items-center justify-center text-[11px] font-black text-white border border-white/15"
+            style={{ background: 'linear-gradient(135deg, #6B4EFF 0%, #3B82F6 100%)' }}
+            title={`Espace de travail — ${userDisplayName}`}
+          >
+            {userInitials}
+          </div>
+        )}
 
         {/* Company Dropdown */}
         {!isCollapsed && (

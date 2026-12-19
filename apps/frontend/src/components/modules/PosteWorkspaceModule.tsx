@@ -483,14 +483,19 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-white/20 text-white">
+                Espace de {user?.name || 'Utilisateur'}
+              </span>
               <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/15 text-white/90">
-                JE TRAVAILLE COMME : {cfg.label}
+                POSTE : {cfg.label}
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20 text-white/85">
                 Exercice {activeYear} · {company?.name}
               </span>
             </div>
-            <h2 className="text-lg sm:text-xl font-black tracking-tight mt-1.5">{theme.heroTitle}</h2>
+            <h2 className="text-lg sm:text-xl font-black tracking-tight mt-1.5">
+              Bonjour {user?.name || 'Utilisateur'} — {theme.heroTitle}
+            </h2>
             <p className="text-xs text-white/80 mt-0.5">{cfg.shortDesc}</p>
           </div>
         </div>

@@ -806,7 +806,8 @@ interface AccountingModuleProps {
 }
 
 export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab = 'dashboard' }) => {
-  const { company: authCompany } = useAuth();
+  const { company: authCompany, user: authUser } = useAuth();
+  const currentUserName = authUser?.name || 'Utilisateur';
   const [tab, setTab] = useState<AccountingTab>(initialTab);
 
   useEffect(() => {
@@ -839,7 +840,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   const [lettrageSearchQuery, setLettrageSearchQuery] = useState('');
   const [lettrageFilterStatus, setLettrageFilterStatus] = useState<'ALL' | '🟢 Lettré' | '🟡 Partiellement' | '🔴 Non lettré'>('ALL');
   const [lettrageHistory, setLettrageHistory] = useState<Array<{ id: string; user: string; timestamp: string; action: string; details: string }>>([
-    { id: 'lh1', user: 'Dieudonné MELAMEM', timestamp: '2026-08-04 10:15', action: 'Lettrage Automatique', details: 'Lettrage des écritures du compte 411000 sous le code AA' }
+    { id: 'lh1', user: currentUserName, timestamp: '2026-08-04 10:15', action: 'Lettrage Automatique', details: 'Lettrage des écritures du compte 411000 sous le code AA' }
   ]);
   const [lettragePreviewDoc, setLettragePreviewDoc] = useState<string | null>(null);
 
@@ -924,8 +925,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   const [copilotDiagnosticsLoading, setCopilotDiagnosticsLoading] = useState(false);
 
   const [closingHistoryList, setClosingHistoryList] = useState<Array<{ id: string; date: string; user: string; duration: string; entriesCount: number; status: string }>>([
-    { id: 'ch1', date: '2026-07-05', user: 'Dieudonné MELAMEM', duration: '45 mins', entriesCount: 8, status: 'Validée' },
-    { id: 'ch2', date: '2026-06-04', user: 'Dieudonné MELAMEM', duration: '1h 10 mins', entriesCount: 12, status: 'Validée' }
+    { id: 'ch1', date: '2026-07-05', user: currentUserName, duration: '45 mins', entriesCount: 8, status: 'Validée' },
+    { id: 'ch2', date: '2026-06-04', user: currentUserName, duration: '1h 10 mins', entriesCount: 12, status: 'Validée' }
   ]);
 
   const [closingSignatures, setClosingSignatures] = useState({
@@ -1000,9 +1001,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   const [customReportFilters, setCustomReportFilters] = useState({ accounts: '', journal: 'ALL', amountMin: '', period: '2026' });
   const [customReportResult, setCustomReportResult] = useState<any[] | null>(null);
   const [recentReportsList, setRecentReportsList] = useState<Array<{ id: string; name: string; year: string; user: string; date: string }>>([
-    { id: '1', name: 'Bilan Général', year: '2026', user: 'Dieudonné MELAMEM', date: '11/08/2026' },
-    { id: '2', name: 'Grand Livre Général', year: '2026', user: 'Dieudonné MELAMEM', date: '11/08/2026' },
-    { id: '3', name: 'Balance Générale', year: '2026', user: 'Dieudonné MELAMEM', date: '10/08/2026' },
+    { id: '1', name: 'Bilan Général', year: '2026', user: currentUserName, date: '11/08/2026' },
+    { id: '2', name: 'Grand Livre Général', year: '2026', user: currentUserName, date: '11/08/2026' },
+    { id: '3', name: 'Balance Générale', year: '2026', user: currentUserName, date: '10/08/2026' },
   ]);
   const [reportsAiAnalysisOpen, setReportsAiAnalysisOpen] = useState(false);
   const [reportsAiAnalysisText, setReportsAiAnalysisText] = useState<string | null>(null);
@@ -1029,7 +1030,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
     phone: authCompany?.phone || '',
     email: authCompany?.email || '',
     website: authCompany?.website || '',
-    boss: 'Dieudonné MELAMEM',
+    boss: currentUserName,
     cfo: 'Mariama Ndiaye',
     chiefAccountant: 'Jean-Pierre Kamga'
   });
@@ -1275,9 +1276,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
 
   // Logs Audit
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([
-    { id: '1', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: 'Dieudonné MELAMEM', action: 'Connexion Sécurisée', details: 'Session active sur MELO COMPTA', hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' },
-    { id: '2', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: 'Dieudonné MELAMEM', action: 'Validation d\'Écriture', details: 'Écriture VT-2026-101 enregistrée au Journal des Ventes', hash: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4' },
-    { id: '3', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: 'Dieudonné MELAMEM', action: 'Réouverture d\'Exercice', details: 'Exercice comptable 2026 déverrouillé', hash: 'a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e' },
+    { id: '1', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: currentUserName, action: 'Connexion Sécurisée', details: 'Session active sur MELO COMPTA', hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' },
+    { id: '2', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: currentUserName, action: 'Validation d\'Écriture', details: 'Écriture VT-2026-101 enregistrée au Journal des Ventes', hash: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4' },
+    { id: '3', timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19), user: currentUserName, action: 'Réouverture d\'Exercice', details: 'Exercice comptable 2026 déverrouillé', hash: 'a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e' },
   ]);
 
   // Assistant IA & OCR
@@ -1754,7 +1755,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
     const newLog: AuditLogItem = {
       id: String(Date.now()),
       timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
-      user: 'Dieudonné MELAMEM',
+      user: currentUserName,
       action,
       details,
       hash: Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2),
@@ -1898,7 +1899,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
     // Add to history logs
     const actionId = `lh-${Date.now()}`;
     setLettrageHistory(prev => [
-      { id: actionId, user: 'Dieudonné MELAMEM', timestamp: new Date().toISOString().substring(0, 16).replace('T', ' '), action: 'Lettrage Manuel', details: `Lettrage des écritures sous le code ${nextLetterCode}` },
+      { id: actionId, user: currentUserName, timestamp: new Date().toISOString().substring(0, 16).replace('T', ' '), action: 'Lettrage Manuel', details: `Lettrage des écritures sous le code ${nextLetterCode}` },
       ...prev
     ]);
 
@@ -1913,7 +1914,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
   const handleAutoLettrageAll = () => {
     setLettrageItems((prev) => prev.map((item) => ({ ...item, isLettered: true, letter: 'AA', soldeRestant: 0 })));
     setLettrageHistory(prev => [
-      { id: `lh-${Date.now()}`, user: 'Dieudonné MELAMEM', timestamp: new Date().toISOString().substring(0, 16).replace('T', ' '), action: 'Lettrage Automatique', details: 'Lettrage IA 1-clic sur tous les comptes tiers' },
+      { id: `lh-${Date.now()}`, user: currentUserName, timestamp: new Date().toISOString().substring(0, 16).replace('T', ' '), action: 'Lettrage Automatique', details: 'Lettrage IA 1-clic sur tous les comptes tiers' },
       ...prev
     ]);
     addAuditLog('Lettrage Automatique', 'Exécution du lettrage 1-clic sur tous les comptes tiers');
@@ -1944,7 +1945,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
     
     const actionId = `lh-${Date.now()}`;
     setLettrageHistory(prev => [
-      { id: actionId, user: 'Dieudonné MELAMEM', timestamp: new Date().toISOString().substring(0, 16).replace('T', ' '), action: 'Annulation Lettrage', details: `Délettrage du code ${targetLetter}. Motif : "${delettrageMotif}"` },
+      { id: actionId, user: currentUserName, timestamp: new Date().toISOString().substring(0, 16).replace('T', ' '), action: 'Annulation Lettrage', details: `Délettrage du code ${targetLetter}. Motif : "${delettrageMotif}"` },
       ...prev
     ]);
     
@@ -2309,7 +2310,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({ initialTab =
       
       const logId = `ch-${Date.now()}`;
       setClosingHistoryList(prev => [
-        { id: logId, date: new Date().toISOString().substring(0, 10), user: 'Dieudonné MELAMEM', duration: '12 mins', entriesCount: 5, status: 'Clôturé' },
+        { id: logId, date: new Date().toISOString().substring(0, 10), user: currentUserName, duration: '12 mins', entriesCount: 5, status: 'Clôturé' },
         ...prev
       ]);
 
@@ -2514,13 +2515,13 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
           <div class="meta">
             <div>
               <p><strong>Rapport :</strong> ${title}</p>
-              <p><strong>Utilisateur :</strong> Dieudonné MELAMEM (Administrateur)</p>
+              <p><strong>Utilisateur :</strong> ${currentUserName} (Administrateur)</p>
               <p><strong>Date d'édition :</strong> ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')}</p>
             </div>
             <div>
               <p><strong>Index de Conformité SYSCOHADA :</strong> 99%</p>
               <p><strong>Statut de l'Exercice :</strong> <span class="badge badge-success">Verrouillé & Certifié CAC</span></p>
-              <p><strong>Signature Auditor :</strong> Dieudonné MELAMEM</p>
+              <p><strong>Signature Auditor :</strong> ${currentUserName}</p>
             </div>
           </div>
           
@@ -2575,13 +2576,13 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
             <tbody>
               <tr>
                 <td>${new Date().toISOString().substring(0, 10)} 17:34</td>
-                <td>Dieudonné MELAMEM</td>
+                <td>${currentUserName}</td>
                 <td>Calcul automatique des dotations & provisions</td>
                 <td>5d3b6a9e102f90ac832b1b369bc92f9a764d0a92d473729e</td>
               </tr>
               <tr>
                 <td>${new Date().toISOString().substring(0, 10)} 17:35</td>
-                <td>Dieudonné MELAMEM</td>
+                <td>${currentUserName}</td>
                 <td>Comptabilisation écart inventaire physique essence</td>
                 <td>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934c</td>
               </tr>
@@ -2617,7 +2618,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
     }
 
     const signaturesStatus = [
-      { role: 'Comptable', name: 'Dieudonné MELAMEM', signed: closingSignatures.comptableSigned },
+      { role: 'Comptable', name: currentUserName, signed: closingSignatures.comptableSigned },
       { role: 'Chef Comptable', name: 'Responsable Comptable', signed: closingSignatures.chefComptableSigned },
       { role: 'DAF', name: 'Directeur Administratif & Financier', signed: closingSignatures.dafSigned },
       { role: 'Directeur Général', name: 'DG / Président', signed: closingSignatures.cacSigned },
@@ -2721,7 +2722,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
             <div class="section-meta">
               <div class="meta-card"><div class="key">Exercice clôturé</div><div class="val">Exercice 2026</div></div>
               <div class="meta-card"><div class="key">Date de clôture</div><div class="val">${dateLabel}</div></div>
-              <div class="meta-card"><div class="key">Responsable Comptable</div><div class="val">Dieudonné MELAMEM</div></div>
+              <div class="meta-card"><div class="key">Responsable Comptable</div><div class="val">${currentUserName}</div></div>
               <div class="meta-card"><div class="key">Statut de l'exercice</div><div class="val">${clotureExecuted ? '🔒 Verrouillé & Certifié' : '⏳ En cours de clôture'}</div></div>
             </div>
 
@@ -3917,7 +3918,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <div className="text-right space-y-1">
                   <div className="font-bold text-slate-900">Fait à Douala, le {new Date().toLocaleDateString('fr-FR')}</div>
                   <div className="text-violet-900 font-extrabold">Pour la Direction Financière & l'Expertise Comptable</div>
-                  <div className="pt-4 font-mono font-black text-slate-900 text-sm italic">Dieudonné MELAMEM</div>
+                  <div className="pt-4 font-mono font-black text-slate-900 text-sm italic">{currentUserName}</div>
                   <div className="text-[10px] text-slate-500 font-bold">Expert-Comptable Agréé / Administrateur Système</div>
                 </div>
               </div>
@@ -8317,7 +8318,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <div className="flex items-center justify-between border-b pb-2">
                   <div>
                     <div className="text-slate-800">1. Saisie Comptable</div>
-                    <span className="text-[9px] font-mono text-slate-400">Par D. Melamem (Comptable)</span>
+                    <span className="text-[9px] font-mono text-slate-400">Par {currentUserName} (Comptable)</span>
                   </div>
                   <span className="text-emerald-600 font-extrabold text-sm">✓ SIGNÉ</span>
                 </div>
@@ -8801,7 +8802,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <div className="text-xs font-extrabold text-slate-700 mb-3 flex items-center gap-2"><span>✍️</span> Workflow d'Approbation</div>
                 <div className="space-y-2">
                   {[
-                    { role: 'Comptable', name: 'Dieudonné MELAMEM', signed: closingSignatures.comptableSigned },
+                    { role: 'Comptable', name: currentUserName, signed: closingSignatures.comptableSigned },
                     { role: 'Chef Comptable', name: 'Responsable Comptable', signed: closingSignatures.chefComptableSigned },
                     { role: 'DAF', name: 'Directeur Administratif & Financier', signed: closingSignatures.dafSigned },
                     { role: 'Directeur Général', name: 'DG / Président', signed: closingSignatures.cacSigned },
@@ -8881,7 +8882,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                         summary += `ARCHIVE LÉGALE SYSCOHADA DE CLÔTURE DE L'EXERCICE 2026\n`;
                         summary += `ENTREPRISE : ${companyIdentity.name}\n`;
                         summary += `DATE DE GÉNÉRATION : ${new Date().toLocaleString('fr-FR')}\n`;
-                        summary += `SIGNATURE NUMÉRIQUE : SIGNÉ PAR LE DAF (Dieudonné MELAMEM) ET LE CAC\n`;
+                        summary += `SIGNATURE NUMÉRIQUE : SIGNÉ PAR LE DAF (${currentUserName}) ET LE CAC\n`;
                         summary += `====================================================\n\n`;
                         summary += `RÉSUMÉ DES INDICATEURS CLÉS :\n`;
                         if (cr) {
@@ -9122,7 +9123,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                       setClosingChecklist(prev => prev.map(t => ({ ...t, status: 'DONE' })));
                       const logId = `ch-${Date.now()}`;
                       setClosingHistoryList(prev => [
-                        { id: logId, date: new Date().toISOString().substring(0, 10), user: 'Dieudonné MELAMEM', duration: '18 mins', entriesCount: 8, status: 'Clôturé' },
+                        { id: logId, date: new Date().toISOString().substring(0, 10), user: currentUserName, duration: '18 mins', entriesCount: 8, status: 'Clôturé' },
                         ...prev
                       ]);
                       addAuditLog('Clôture Définitive', 'Signature électronique de clôture apposée. Exercice 2026 verrouillé définitivement.');
@@ -9938,8 +9939,8 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                             </tr>
                             <tr>
                               <td className="p-2 font-bold bg-slate-50/30">Créateur</td>
-                              <td className="p-2">{selectedAnomaly.details.entries[0]?.createdBy || 'Dieudonné MELAMEM'}</td>
-                              <td className="p-2">{selectedAnomaly.details.entries[1]?.createdBy || 'Dieudonné MELAMEM'}</td>
+                              <td className="p-2">{selectedAnomaly.details.entries[0]?.createdBy || currentUserName}</td>
+                              <td className="p-2">{selectedAnomaly.details.entries[1]?.createdBy || currentUserName}</td>
                             </tr>
                           </tbody>
                         </table>
@@ -10961,7 +10962,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     <button
                       onClick={() => {
                         setRecentReportsList([
-                          { id: String(recentReportsList.length + 1), name: selectedReportPreview.title, year: financialYearFilter, user: 'Dieudonné MELAMEM', date: new Date().toLocaleDateString() },
+                          { id: String(recentReportsList.length + 1), name: selectedReportPreview.title, year: financialYearFilter, user: currentUserName, date: new Date().toLocaleDateString() },
                           ...recentReportsList
                         ]);
                         setSuccessMessage('Téléchargement PDF initié avec succès.');
@@ -10974,7 +10975,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     <button
                       onClick={() => {
                         setRecentReportsList([
-                          { id: String(recentReportsList.length + 1), name: selectedReportPreview.title, year: financialYearFilter, user: 'Dieudonné MELAMEM', date: new Date().toLocaleDateString() },
+                          { id: String(recentReportsList.length + 1), name: selectedReportPreview.title, year: financialYearFilter, user: currentUserName, date: new Date().toLocaleDateString() },
                           ...recentReportsList
                         ]);
                         setSuccessMessage('Export Excel (multi-feuilles) généré avec succès.');
@@ -11159,7 +11160,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                             </div>
                             <div>
                               <div className="text-slate-400 text-[8px] uppercase">Clôturé par</div>
-                              <div>Dieudonné MELAMEM (Admin)</div>
+                              <div>{currentUserName} (Admin)</div>
                             </div>
                             <div>
                               <div className="text-slate-400 text-[8px] uppercase">Nombre d'écritures</div>
@@ -11223,7 +11224,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   <div className="border-t pt-6 flex justify-between items-start mt-10">
                     <div className="space-y-1">
                       <div className="text-[8px] text-slate-400 uppercase">Le Responsable Comptable</div>
-                      <div className="font-extrabold text-slate-700">Dieudonné MELAMEM</div>
+                      <div className="font-extrabold text-slate-700">{currentUserName}</div>
                       <div className="w-24 h-12 border border-dashed border-slate-200 rounded flex items-center justify-center text-[8px] text-slate-300 font-medium italic">
                         [Signature électronique]
                       </div>
@@ -11621,7 +11622,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                           <span className="text-[8px] bg-emerald-100 text-emerald-800 px-1 rounded">VALIDE</span>
                         </div>
                         <div className="flex justify-between text-[9px] text-slate-400 font-medium font-mono">
-                          <span>Admin (Dieudonné M.) · {new Date().toLocaleDateString()}</span>
+                          <span>Admin ({currentUserName}) · {new Date().toLocaleDateString()}</span>
                           <span>Solde: +1 250 000 FCFA</span>
                         </div>
                       </div>
@@ -11654,7 +11655,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                 <button
                   onClick={() => {
                     setRecentReportsList([
-                      { id: String(recentReportsList.length + 1), name: 'Export Comptable Global (Multi-Feuilles)', year: financialYearFilter, user: 'Dieudonné MELAMEM', date: new Date().toLocaleDateString() },
+                      { id: String(recentReportsList.length + 1), name: 'Export Comptable Global (Multi-Feuilles)', year: financialYearFilter, user: currentUserName, date: new Date().toLocaleDateString() },
                       ...recentReportsList
                     ]);
                     setSuccessMessage("Classeur Excel Multi-Feuilles (01_Balance à 10_Ratios) exporté avec succès !");
@@ -11803,7 +11804,7 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                     onClick={() => {
                       setShowFinancialPackageModal(false);
                       setRecentReportsList([
-                        { id: String(recentReportsList.length + 1), name: 'Liasse Fiscale SYSCOHADA Complète', year: financialPackageConfig.year, user: 'Dieudonné MELAMEM', date: new Date().toLocaleDateString() },
+                        { id: String(recentReportsList.length + 1), name: 'Liasse Fiscale SYSCOHADA Complète', year: financialPackageConfig.year, user: currentUserName, date: new Date().toLocaleDateString() },
                         ...recentReportsList
                       ]);
                       setSuccessMessage('Compilation de la liasse fiscale complétée avec succès !');
@@ -12859,9 +12860,9 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
                   onClick={() => {
                     if (!auditReconstituteQuery.trim()) return;
                     setAuditReconstitutedChain([
-                      { step: 1, label: 'Saisie Brouillon', user: 'Dieudonné MELAMEM', time: '11/08/2026 17:09:30', details: 'Saisie initiale dans le journal des VENTES' },
-                      { step: 2, label: 'Validation Ledger', user: 'Dieudonné MELAMEM', time: '11/08/2026 17:10:00', details: 'Écriture définitive et inaltérable' },
-                      { step: 3, label: 'Lettrage', user: 'Dieudonné MELAMEM', time: '11/08/2026 17:11:15', details: 'Lettrage avec le compte de tiers 411000' },
+                      { step: 1, label: 'Saisie Brouillon', user: currentUserName, time: '11/08/2026 17:09:30', details: 'Saisie initiale dans le journal des VENTES' },
+                      { step: 2, label: 'Validation Ledger', user: currentUserName, time: '11/08/2026 17:10:00', details: 'Écriture définitive et inaltérable' },
+                      { step: 3, label: 'Lettrage', user: currentUserName, time: '11/08/2026 17:11:15', details: 'Lettrage avec le compte de tiers 411000' },
                       { step: 4, label: 'Rapprochement', user: 'System (IA)', time: '11/08/2026 17:15:00', details: 'Rapprochement bancaire avec relevé Afriland' },
                       { step: 5, label: 'Verrouillage Clôture', user: 'Admin', time: '11/08/2026 17:20:00', details: 'Verrouillé suite à clôture de l\'exercice' }
                     ]);
@@ -12911,11 +12912,11 @@ Conformément au référentiel SYSCOHADA Révisé 2026, l'imputation de cette op
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[
-                  { date: '11/08/2026 17:09:30', user: 'Dieudonné MELAMEM', action: 'Validation d\'écriture', target: 'VT-2026-101', status: '✓ OK', level: 'FAIBLE', desc: 'Validation définitive de la facture VENTES', before: 'Brouillon', after: 'Validée', lines: [{ acc: '411000', label: 'Client ABC', deb: 119250, cred: 0 }, { acc: '701000', label: 'Ventes', deb: 0, cred: 100000 }, { acc: '443000', label: 'TVA', deb: 0, cred: 19250 }], file: 'Facture_F2026-101.pdf', fingerprint: '8F4A3920BC8E2D99BF56D29810A2B112' },
-                  { date: '11/08/2026 17:10:15', user: 'Dieudonné MELAMEM', action: 'Lettrage de tiers', target: 'Compte 411000', status: '✓ OK', level: 'FAIBLE', desc: 'Lettrage de créance client', before: 'Non lettré', after: 'Lettré', lines: [], file: '', fingerprint: '' },
+                  { date: '11/08/2026 17:09:30', user: currentUserName, action: 'Validation d\'écriture', target: 'VT-2026-101', status: '✓ OK', level: 'FAIBLE', desc: 'Validation définitive de la facture VENTES', before: 'Brouillon', after: 'Validée', lines: [{ acc: '411000', label: 'Client ABC', deb: 119250, cred: 0 }, { acc: '701000', label: 'Ventes', deb: 0, cred: 100000 }, { acc: '443000', label: 'TVA', deb: 0, cred: 19250 }], file: 'Facture_F2026-101.pdf', fingerprint: '8F4A3920BC8E2D99BF56D29810A2B112' },
+                  { date: '11/08/2026 17:10:15', user: currentUserName, action: 'Lettrage de tiers', target: 'Compte 411000', status: '✓ OK', level: 'FAIBLE', desc: 'Lettrage de créance client', before: 'Non lettré', after: 'Lettré', lines: [], file: '', fingerprint: '' },
                   { date: '11/08/2026 17:15:00', user: 'Administrateur', action: 'Réouverture d\'exercice', target: 'Exercice 2026', status: '✓ OK', level: 'ELEVE', desc: 'Déverrouillage annuel pour régularisation', before: 'Clôturé', after: 'Ouvert', lines: [], file: '', fingerprint: '' },
                   { date: '11/08/2026 17:18:22', user: 'Administrateur', action: 'Modification taux TVA', target: 'Taux Standard CEMAC', status: '✓ OK', level: 'ELEVE', desc: 'Modification configuration taxe d\'exploitation', before: '19.25%', after: '19.25% (Règle ré-enregistrée)', lines: [], file: '', fingerprint: '' },
-                  { date: '11/08/2026 17:25:40', user: 'Dieudonné MELAMEM', action: 'Suppression de pièce', target: 'Justificatif AC-2026-014', status: '✓ OK', level: 'ELEVE', desc: 'Suppression d\'un fichier justificatif achat obsolète', before: 'Présent', after: 'Supprimé', lines: [], file: '', fingerprint: '' }
+                  { date: '11/08/2026 17:25:40', user: currentUserName, action: 'Suppression de pièce', target: 'Justificatif AC-2026-014', status: '✓ OK', level: 'ELEVE', desc: 'Suppression d\'un fichier justificatif achat obsolète', before: 'Présent', after: 'Supprimé', lines: [], file: '', fingerprint: '' }
                 ].filter((row) => {
                   if (auditFilterAction === 'SENSITIVE' && row.level !== 'ELEVE') return false;
                   if (auditSearchQuery.trim()) {

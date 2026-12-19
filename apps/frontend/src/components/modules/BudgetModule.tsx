@@ -61,7 +61,8 @@ interface BudgetWizardLine {
 }
 
 export const BudgetModule: React.FC = () => {
-  const { company } = useAuth();
+  const { company, user } = useAuth();
+  const currentUserName = user?.name || 'Responsable Financier';
   const [exercice, setExercice] = useState(new Date().getFullYear());
   const [activeTab, setActiveTab] = useState<'overview' | 'budget-view' | 'monthly' | 'forecast' | 'scenarios' | 'departments' | 'grille-modele'>('grille-modele');
   const [viewMode, setViewMode] = useState<'gestionnaire' | 'comptable'>('gestionnaire');
@@ -92,7 +93,7 @@ export const BudgetModule: React.FC = () => {
   const [wBudgetType, setWBudgetType] = useState('Budget de Fonctionnement');
   const [wPeriodicity, setWPeriodicity] = useState('Annuel');
   const [wCurrency, setWCurrency] = useState('FCFA');
-  const [wManager, setWManager] = useState('Dieudonné MELAMEM (DAF)');
+  const [wManager, setWManager] = useState(currentUserName);
   const [wDepartment, setWDepartment] = useState('Direction & Générale');
   const [wDescription, setWDescription] = useState("Budget prévisionnel d'exploitation et de pilotage analytique");
 
@@ -2599,7 +2600,7 @@ export const BudgetModule: React.FC = () => {
                   <span className="text-slate-800 text-sm">Budget initial — V1</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-black">HISTORISÉ</span>
                 </div>
-                <p className="text-slate-600 text-[11px]"><strong>Auteur :</strong> Dieudonné MELAMEM (DAF) • <strong>Date :</strong> 05/01/2026</p>
+                <p className="text-slate-600 text-[11px]"><strong>Auteur :</strong> {currentUserName} • <strong>Date :</strong> 05/01/2026</p>
                 <p className="text-slate-700"><strong>Motif :</strong> Validation du budget prévisionnel initial de l'exercice 2026 en conseil d'administration.</p>
                 <div className="font-mono text-[11px] pt-1 text-slate-600 font-bold border-t border-slate-200">
                   <span>Montant Initial : 2 051 000 000 FCFA</span>
