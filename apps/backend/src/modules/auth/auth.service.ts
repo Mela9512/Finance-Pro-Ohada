@@ -88,7 +88,7 @@ export class AuthService {
   }
 
   async login(email: string, password: string) {
-    const user = await this.users.findOne({ where: { email: email.toLowerCase() } });
+    const user = await this.users.findOne({ where: { email: email.trim().toLowerCase() } });
     if (!user) {
       throw new UnauthorizedException('Identifiants incorrects');
     }

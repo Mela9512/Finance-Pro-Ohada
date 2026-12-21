@@ -12,7 +12,22 @@ import {
   GedDocument, GedStats, DocumentCategory,
 } from '@financepro/shared';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+// En production sur Vercel, on passe toujours par le proxy same-origin `/api`
+// défini dans vercel.json afin que les cookies de session et CSRF restent
+// first-party (indispensable sur iPad / Safari iOS / tablettes dont ITP bloque
+// les cookies tiers entre deux sous-domaines *.vercel.app).
+const isVercelHosted =
+  typeof window !== 'undefined' && /\.vercel\.app$/i.test(window.location.hostname);
+const API_BASE = isVercelHosted ? '/api' : (import.meta.env.VITE_API_URL || '/api');
+
+const CSRF_EXEMPT_PATHS = new Set([
+  '/auth/login',
+  '/auth/logout',
+  '/auth/register',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/accept-invite',
+]);
 
 export type ReportPeriodType =
   | 'JOURNALIER'
@@ -55,13 +70,24 @@ export class ApiError extends Error {
 
 let csrfToken: string | null = null;
 
+async function safeFetch(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ApiError(
+      0,
+      'Impossible de joindre le serveur. Vérifiez votre connexion internet ou réessayez dans quelques instants.',
+    );
+  }
+}
+
 async function ensureCsrfToken(): Promise<string> {
   if (csrfToken) return csrfToken;
-  const res = await fetch(`${API_BASE}/auth/csrf-token`, { credentials: 'include' });
+  const res = await safeFetch(`${API_BASE}/auth/csrf-token`, { credentials: 'include' });
   if (!res.ok) {
     throw new ApiError(res.status, 'Impossible de récupérer le jeton de sécurité CSRF');
   }
-  const data = await res.json();
+  const data = await res.json().catch(() => null);
   if (!data?.csrfToken) {
     throw new ApiError(500, 'Jeton CSRF manquant dans la réponse serveur');
   }
@@ -77,11 +103,12 @@ async function request<T>(path: string, options: RequestInit = {}, isCsrfRetry =
   const method = (options.method || 'GET').toUpperCase();
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) };
 
-  if (method !== 'GET') {
+  const pathWithoutQuery = path.split('?')[0];
+  if (method !== 'GET' && !CSRF_EXEMPT_PATHS.has(pathWithoutQuery)) {
     headers['X-CSRF-Token'] = await ensureCsrfToken();
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, method, headers, credentials: 'include' });
+  const res = await safeFetch(`${API_BASE}${path}`, { ...options, method, headers, credentials: 'include' });
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({ message: res.statusText }));
@@ -127,20 +154,20 @@ export const api = {
   async login(email: string, password: string): Promise<{ user: User; company: Company; companies?: Company[] }> {
     const result = await request<{ user: User; company: Company; companies?: Company[] }>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: email.trim(), password }),
     });
     resetCsrfToken();
-    await ensureCsrfToken();
+    await ensureCsrfToken().catch(() => undefined);
     return result;
   },
 
   async register(dto: { name: string; email: string; password: string; companyName: string }): Promise<{ user: User; company: Company; companies?: Company[] }> {
     const result = await request<{ user: User; company: Company; companies?: Company[] }>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify(dto),
+      body: JSON.stringify({ ...dto, email: dto.email.trim() }),
     });
     resetCsrfToken();
-    await ensureCsrfToken();
+    await ensureCsrfToken().catch(() => undefined);
     return result;
   },
 

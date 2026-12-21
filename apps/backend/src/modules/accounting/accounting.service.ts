@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { SYSCOHADA_PLAN_COMPTABLE } from '@financepro/shared';
+import { SYSCOHADA_PLAN_COMPTABLE } from './syscohada-plan';
 import { AccountEntity } from '../../entities/account.entity';
 import { JournalEntryEntity } from '../../entities/journal-entry.entity';
 import { JournalLineEntity } from '../../entities/journal-line.entity';

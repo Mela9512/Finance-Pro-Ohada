@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import {
+import type {
   DashboardMetrics, DashboardAlert, DashboardForecast, ScoreDetaille,
   DiagnosticIA, FluxOIF, BalanceAgee, ComparisonN1,
 } from '@financepro/shared';

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { FinancialReportBilan, CompteDeResultat, BilanItem } from '@financepro/shared';
+import type { FinancialReportBilan, CompteDeResultat, BilanItem } from '@financepro/shared';
 import { AccountingService, AccountBalance } from '../accounting/accounting.service';
 import { InvoiceEntity } from '../../entities/invoice.entity';
 import { CompanyEntity } from '../../entities/company.entity';

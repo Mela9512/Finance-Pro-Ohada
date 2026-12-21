@@ -34,9 +34,16 @@ export async function createApp(): Promise<INestApplication> {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const isDev = process.env.NODE_ENV !== 'production';
+  const localNetworkOriginRegex = /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
+
   app.enableCors({
     origin: (origin, callback) => {
-      const isAllowed = !origin || allowedOrigins.includes(origin) || /\.vercel\.app$/.test(origin);
+      const isAllowed =
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        /\.vercel\.app$/.test(origin) ||
+        (isDev && localNetworkOriginRegex.test(origin));
       callback(null, isAllowed);
     },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',

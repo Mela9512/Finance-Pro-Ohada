@@ -6,7 +6,7 @@ import { CompanyEntity } from '../../entities/company.entity';
 import { InvoiceEntity } from '../../entities/invoice.entity';
 import { BusinessPlanEntity } from '../../entities/business-plan.entity';
 import { JournalEntryEntity } from '../../entities/journal-entry.entity';
-import { FinancialReportBilan, CompteDeResultat } from '@financepro/shared';
+import type { FinancialReportBilan, CompteDeResultat } from '@financepro/shared';
 import { FiscalDeclaration } from '../../modules/reports/reports.service';
 
 function toBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {

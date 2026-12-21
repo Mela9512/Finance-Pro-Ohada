@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import * as bcrypt from 'bcryptjs';
-import { SYSCOHADA_PLAN_COMPTABLE } from '@financepro/shared';
+import { SYSCOHADA_PLAN_COMPTABLE } from '../modules/accounting/syscohada-plan';
 import dataSource from './data-source';
 import { CompanyEntity } from '../entities/company.entity';
 import { AccountEntity } from '../entities/account.entity';
