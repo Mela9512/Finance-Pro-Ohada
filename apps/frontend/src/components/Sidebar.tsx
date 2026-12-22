@@ -4,15 +4,17 @@ import {
   FileSpreadsheet, BarChart3, Settings, ShieldCheck, Target,
   Bot, ChevronRight, Landmark, FileClock, Building2, Package,
   Users2, FolderOpen, Bell, ChevronDown, Calendar, RefreshCw,
-  TrendingUp, ChevronLeft, Menu, Lock, Sparkles, Trash2, Plus, X, AlertTriangle, Loader2, Briefcase, ShoppingCart
+  TrendingUp, ChevronLeft, Menu, Lock, Unlock, Sparkles, Trash2, Plus, X, AlertTriangle, Loader2, Briefcase, ShoppingCart
 } from 'lucide-react';
 import { Company, UserRole } from '@financepro/shared';
 import { useAuth } from '../context/AuthContext';
 import {
   WORK_POSTES,
+  SidebarItemKey,
   WorkPosteId,
   WorkPosteTasksMap,
   PosteHoldersMap,
+  PosteKeysStatusMap,
   getWorkPosteConfig,
 } from '../utils/workPostes';
 
@@ -48,6 +50,11 @@ interface SidebarProps {
   onSelectPoste: (poste: WorkPosteId) => void;
   posteTasks: WorkPosteTasksMap;
   posteHolders: PosteHoldersMap;
+  posteKeysStatus: PosteKeysStatusMap;
+  unlockedPoste: WorkPosteId | null;
+  lockedToPoste?: WorkPosteId | null;
+  onLockActivePoste: () => void;
+  onLogout?: () => void;
   activeYear: string;
   onSelectYear: (year: string) => void;
 }
@@ -61,6 +68,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectPoste,
   posteTasks,
   posteHolders,
+  posteKeysStatus,
+  unlockedPoste,
+  lockedToPoste,
+  onLockActivePoste,
+  onLogout,
   activeYear,
   onSelectYear,
 }) => {
@@ -180,20 +192,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const aiAlertsCount = Object.values(posteTasks).flat().filter((t) => t.severity === 'critical').length;
 
   // Define sidebar menu categories and items based on the requested architecture
-  const menuCategories = [
+  const menuCategories: Array<{ label: string; isAdminSection?: boolean; items: any[] }> = [
     {
       label: 'PILOTAGE',
       items: [
-        { id: 'dashboard' as ModuleId, label: 'Tableau de bord', icon: LayoutDashboard },
-        { id: 'financial-analysis' as ModuleId, label: 'Analyse financière', icon: BarChart3 },
-        { id: 'budget' as ModuleId, label: 'Budgets & Prévisions', icon: Target },
-        { id: 'business-plan' as ModuleId, label: 'Business Plan', icon: Briefcase },
+        { key: 'dashboard' as SidebarItemKey, id: 'dashboard' as ModuleId, label: 'Tableau de bord', icon: LayoutDashboard },
+        { key: 'financial-analysis' as SidebarItemKey, id: 'financial-analysis' as ModuleId, label: 'Analyse financière', icon: BarChart3 },
+        { key: 'budget' as SidebarItemKey, id: 'budget' as ModuleId, label: 'Budgets & Prévisions', icon: Target },
+        { key: 'business-plan' as SidebarItemKey, id: 'business-plan' as ModuleId, label: 'Business Plan', icon: Briefcase },
       ]
     },
     {
       label: 'COMPTABILITÉ',
       items: [
         {
+          key: 'accounting' as SidebarItemKey,
           id: 'accounting' as ModuleId,
           label: 'Comptabilité SYSCOHADA',
           icon: BookOpenCheck,
@@ -223,57 +236,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       label: 'TRÉSORERIE',
       items: [
-        { id: 'treasury' as ModuleId, label: 'Banques & Caisses', icon: Landmark, subTab: 2 },
-        { id: 'treasury' as ModuleId, label: 'Rapprochements', icon: RefreshCw, subTab: 8 },
-        { id: 'treasury' as ModuleId, label: 'Prévisions', icon: TrendingUp, subTab: 9 },
+        { key: 'treasury-accounts' as SidebarItemKey, id: 'treasury' as ModuleId, label: 'Banques & Caisses', icon: Landmark, subTab: 2 },
+        { key: 'treasury-reconciliation' as SidebarItemKey, id: 'treasury' as ModuleId, label: 'Rapprochements', icon: RefreshCw, subTab: 8 },
+        { key: 'treasury-forecast' as SidebarItemKey, id: 'treasury' as ModuleId, label: 'Prévisions', icon: TrendingUp, subTab: 9 },
       ]
     },
     {
       label: 'FISCALITÉ',
       items: [
         {
+          key: 'fiscalite-declarations' as SidebarItemKey,
           id: 'fiscalite' as ModuleId,
           label: 'Déclarations',
           icon: FileClock,
           subTab: 1,
           ...(fiscalAlertsCount > 0 ? { badge: String(fiscalAlertsCount), badgeVariant: 'red' } : {}),
         },
-        { id: 'fiscalite' as ModuleId, label: 'TVA', icon: FileSpreadsheet, subTab: 3 },
-        { id: 'fiscalite' as ModuleId, label: 'Calendrier fiscal', icon: Calendar, subTab: 10 },
+        { key: 'fiscalite-tva' as SidebarItemKey, id: 'fiscalite' as ModuleId, label: 'TVA', icon: FileSpreadsheet, subTab: 3 },
+        { key: 'fiscalite-calendar' as SidebarItemKey, id: 'fiscalite' as ModuleId, label: 'Calendrier fiscal', icon: Calendar, subTab: 10 },
       ]
     },
     {
       label: 'GESTION',
       items: [
         {
+          key: 'clients' as SidebarItemKey,
           id: 'clients' as ModuleId,
           label: 'Clients & Créances',
           icon: Users,
           ...(clientAlertsCount > 0 ? { badge: String(clientAlertsCount), badgeVariant: 'orange' } : {}),
         },
         {
+          key: 'suppliers' as SidebarItemKey,
           id: 'suppliers' as ModuleId,
           label: 'Fournisseurs & Dettes',
           icon: Truck,
           ...(supplierAlertsCount > 0 ? { badge: String(supplierAlertsCount), badgeVariant: 'purple' } : {}),
         },
-        { id: 'commandes' as ModuleId, label: 'Commandes & Livraisons', icon: ShoppingCart },
-        { id: 'invoicing' as ModuleId, label: 'Facturation', icon: FileSpreadsheet },
-        { id: 'stocks' as ModuleId, label: 'Stocks', icon: Package },
-        { id: 'immobilisations' as ModuleId, label: 'Immobilisations', icon: Building2 },
-        { id: 'paie' as ModuleId, label: 'Paie', icon: Users2 },
+        { key: 'commandes' as SidebarItemKey, id: 'commandes' as ModuleId, label: 'Commandes & Livraisons', icon: ShoppingCart },
+        { key: 'invoicing' as SidebarItemKey, id: 'invoicing' as ModuleId, label: 'Facturation', icon: FileSpreadsheet },
+        { key: 'stocks' as SidebarItemKey, id: 'stocks' as ModuleId, label: 'Stocks', icon: Package },
+        { key: 'immobilisations' as SidebarItemKey, id: 'immobilisations' as ModuleId, label: 'Immobilisations', icon: Building2 },
+        { key: 'paie' as SidebarItemKey, id: 'paie' as ModuleId, label: 'Paie', icon: Users2 },
       ]
     },
     {
       label: 'DOCUMENTS',
       items: [
-        { id: 'documents' as ModuleId, label: 'GED & Justificatifs', icon: FolderOpen },
+        { key: 'documents' as SidebarItemKey, id: 'documents' as ModuleId, label: 'GED & Justificatifs', icon: FolderOpen },
       ]
     },
     {
       label: 'INTELLIGENCE',
       items: [
         {
+          key: 'ai' as SidebarItemKey,
           id: 'ai' as ModuleId,
           label: 'MELO COMPTA Intelligence',
           icon: Bot,
@@ -284,26 +301,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       label: 'CONFORMITÉ',
       items: [
-        { id: 'audit' as ModuleId, label: 'Contrôles & Audit', icon: ShieldCheck, roles: ['ADMIN', 'COMPTABLE'] as UserRole[] },
+        { key: 'audit' as SidebarItemKey, id: 'audit' as ModuleId, label: 'Contrôles & Audit', icon: ShieldCheck, roles: ['ADMIN', 'COMPTABLE'] as UserRole[] },
+      ]
+    },
+    {
+      label: 'ADMINISTRATION',
+      isAdminSection: true,
+      items: [
+        { key: 'admin-settings' as SidebarItemKey, id: 'admin' as ModuleId, label: 'Paramètres', icon: Settings },
+        { key: 'auth-users' as SidebarItemKey, id: 'auth' as ModuleId, label: 'Utilisateurs & Rôles', icon: Users, subTab: 'users' },
+        { key: 'auth-security' as SidebarItemKey, id: 'auth' as ModuleId, label: 'Sécurité', icon: ShieldCheck, subTab: 'security' },
       ]
     }
   ];
 
-  const adminCategory = {
-    label: 'ADMINISTRATION',
-    items: [
-      { id: 'admin' as ModuleId, label: 'Paramètres', icon: Settings },
-      { id: 'auth' as ModuleId, label: 'Utilisateurs & Rôles', icon: Users },
-      { id: 'auth' as ModuleId, label: 'Sécurité', icon: ShieldCheck }
-    ]
+  const activePosteTaskCount = posteTasks[activePoste]?.length || 0;
+  const workspaceItem = {
+    key: 'workspace' as SidebarItemKey,
+    id: 'workspace' as ModuleId,
+    label: `Ma Journée (${currentPosteConfig.code})`,
+    icon: Sparkles,
+    isWorkspaceItem: true,
+    ...(activePosteTaskCount > 0 ? { badge: String(activePosteTaskCount), badgeVariant: 'blue' } : {}),
   };
 
-  // Réordonner dynamiquement les catégories selon le poste sélectionné (« Je travaille comme »)
-  const orderedMenuCategories = [...menuCategories].sort((a, b) => {
-    const idxA = currentPosteConfig.categoryOrder.indexOf(a.label);
-    const idxB = currentPosteConfig.categoryOrder.indexOf(b.label);
-    return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
-  });
+  // Filtrer et réordonner les catégories/éléments pour n'afficher que ceux du poste actif (« Je travaille comme »)
+  // et insérer « Ma Journée » directement dans la catégorie principale du poste actif.
+  const allowedKeys = new Set<SidebarItemKey>(currentPosteConfig.menuItemKeys);
+  const orderedMenuCategories = menuCategories
+    .map((cat) => ({
+      ...cat,
+      items: cat.items.filter((item) => allowedKeys.has(item.key)),
+    }))
+    .filter((cat) => cat.items.length > 0)
+    .sort((a, b) => {
+      const idxA = currentPosteConfig.categoryOrder.indexOf(a.label);
+      const idxB = currentPosteConfig.categoryOrder.indexOf(b.label);
+      return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+    })
+    .map((cat, idx) =>
+      idx === 0 && allowedKeys.has('workspace')
+        ? { ...cat, items: [workspaceItem, ...cat.items] }
+        : cat,
+    );
 
   // Filter items based on user role
   const filterByRole = (items: any[]) => {
@@ -312,6 +352,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const getBadgeClass = (variant?: string) => {
     switch (variant) {
+      case 'blue':
+        return 'bg-blue-500 text-white font-extrabold px-1.5 py-0.5 rounded-full text-[9px] min-w-[18px] text-center';
       case 'red':
         return 'bg-red-500 text-white font-bold px-1.5 py-0.5 rounded-full text-[9px] min-w-[16px] text-center';
       case 'orange':
@@ -357,8 +399,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* Company Dropdown */}
+        {/* Company Dropdown (lecture seule si session dédiée par clé de poste) */}
         {!isCollapsed && (
+          lockedToPoste ? (
+            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left bg-white/5 text-white border border-white/5 text-xs font-semibold">
+              <span className="truncate">{company?.name || 'Entreprise'}</span>
+              <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+            </div>
+          ) : (
           <div className="relative">
             <button
               onClick={() => {
@@ -419,11 +467,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             )}
           </div>
+          )
         )}
 
         {/* ── Sélecteur de Poste Métier (« JE TRAVAILLE COMME ») ── */}
         <div ref={posteDropdownRef} className="relative">
-          {isCollapsed ? (
+          {lockedToPoste ? (
+            isCollapsed ? (
+              <div
+                title={`Espace sécurisé : ${currentPosteConfig.label}`}
+                className="w-full flex items-center justify-center py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-white font-black text-[11px] tracking-wider"
+              >
+                {currentPosteConfig.code}
+              </div>
+            ) : (
+              <div className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-2xl border border-emerald-400/25 bg-emerald-500/10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/25 border border-emerald-300/30 flex items-center justify-center shrink-0 shadow-inner">
+                    <span className="font-black text-white text-[11px] tracking-wider">
+                      {currentPosteConfig.code}
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[9px] font-bold uppercase tracking-widest text-emerald-300 leading-none flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" /> ESPACE SÉCURISÉ
+                    </div>
+                    <div className="text-[13px] font-extrabold text-white truncate mt-1 leading-tight">
+                      {currentPosteConfig.label}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          ) : isCollapsed ? (
             <button
               type="button"
               onClick={() => {
@@ -494,6 +570,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   const isActive = poste.id === activePoste;
                   const count = posteTasks[poste.id]?.length || 0;
                   const holderName = posteHolders[poste.id];
+                  const isProtected = Boolean(posteKeysStatus[poste.id]?.isProtected);
+                  const isUnlocked = isProtected && unlockedPoste === poste.id;
                   return (
                     <button
                       key={poste.id}
@@ -509,8 +587,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className={`text-[13px] truncate leading-tight ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
-                          {poste.label}
+                        <div className={`text-[13px] truncate leading-tight flex items-center gap-1.5 ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+                          <span className="truncate">{poste.label}</span>
+                          {isProtected && (
+                            isUnlocked ? (
+                              <Unlock className="w-3 h-3 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Lock className="w-3 h-3 text-amber-500 shrink-0" />
+                            )
+                          )}
                         </div>
                         {holderName && (
                           <div className="text-[10px] text-slate-400 font-medium truncate mt-0.5">
@@ -531,41 +616,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   );
                 })}
               </div>
+              {posteKeysStatus[activePoste]?.isProtected && unlockedPoste === activePoste && (
+                <div className="mt-1.5 pt-1.5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPosteDropdownOpen(false);
+                      onLockActivePoste();
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold text-rose-600 hover:bg-rose-50 transition-colors"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Verrouiller le poste {currentPosteConfig.code}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
+        {!isCollapsed && lockedToPoste && onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/20 text-rose-200 text-[11px] font-bold transition-colors"
+            title="Se déconnecter de cet espace de travail"
+          >
+            <Lock className="w-3 h-3" />
+            <span>Quitter / Changer de poste</span>
+          </button>
+        )}
+        {!isCollapsed && !lockedToPoste && posteKeysStatus[activePoste]?.isProtected && unlockedPoste === activePoste && (
+          <button
+            type="button"
+            onClick={onLockActivePoste}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/20 text-rose-200 text-[11px] font-bold transition-colors"
+            title="Verrouiller cet espace de travail avant de quitter l’écran"
+          >
+            <Lock className="w-3 h-3" />
+            <span>Verrouiller le poste</span>
+          </button>
+        )}
       </div>
 
       {/* Navigation Groups */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
-        {/* Raccourci Écran dédié « Ma Journée » du poste actif */}
-        <div>
-          <button
-            type="button"
-            onClick={() => onSelectModule('workspace')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all group relative ${
-              activeModule === 'workspace'
-                ? 'bg-blue-600/35 text-white shadow-[inset_0_0_0_1.5px_rgba(96,165,250,0.45)]'
-                : 'bg-white/[0.04] text-slate-200 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <Sparkles className={`w-4 h-4 shrink-0 ${activeModule === 'workspace' ? 'text-blue-300' : 'text-blue-400'}`} />
-              {!isCollapsed && <span className="truncate">Ma Journée ({currentPosteConfig.code})</span>}
-            </div>
-            {!isCollapsed && (posteTasks[activePoste]?.length || 0) > 0 && (
-              <span className="bg-blue-500 text-white font-extrabold px-1.5 py-0.5 rounded-full text-[9px] min-w-[18px] text-center">
-                {posteTasks[activePoste].length}
-              </span>
-            )}
-            {isCollapsed && (
-              <div className="absolute left-16 bg-slate-900 border border-white/15 text-white text-[11px] rounded-lg px-2.5 py-1.5 shadow-xl hidden group-hover:block whitespace-nowrap z-40">
-                Ma Journée — {currentPosteConfig.label} ({posteTasks[activePoste]?.length || 0} à traiter)
-              </div>
-            )}
-          </button>
-        </div>
-
         {orderedMenuCategories.map((cat, catIdx) => {
           const visibleItems = filterByRole(cat.items);
           if (visibleItems.length === 0) return null;
@@ -652,16 +746,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                 return (
                   <button
-                    key={item.label}
+                    key={item.key || item.label}
                     onClick={() => onSelectModule(item.id, item.subTab)}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group relative ${
-                      isActive
-                        ? 'bg-violet-600/35 text-white font-bold shadow-[inset_0_0_0_1.5px_rgba(139,92,246,0.3)]'
-                        : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      item.isWorkspaceItem
+                        ? isActive
+                          ? 'bg-blue-600/35 text-white font-bold shadow-[inset_0_0_0_1.5px_rgba(96,165,250,0.45)]'
+                          : 'bg-white/[0.04] text-slate-200 hover:text-white hover:bg-white/10 font-bold'
+                        : isActive
+                          ? 'bg-violet-600/35 text-white font-bold shadow-[inset_0_0_0_1.5px_rgba(139,92,246,0.3)]'
+                          : 'text-slate-400 hover:text-white hover:bg-white/5'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-violet-400' : 'text-slate-500'}`} />
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          item.isWorkspaceItem
+                            ? isActive
+                              ? 'text-blue-300'
+                              : 'text-blue-400'
+                            : isActive
+                              ? 'text-violet-400'
+                              : 'text-slate-500'
+                        }`}
+                      />
                       {!isCollapsed && <span className="truncate">{item.label}</span>}
                     </div>
 
@@ -672,7 +780,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {/* Collapsed Tooltip */}
                     {isCollapsed && (
                       <div className="absolute left-16 bg-slate-900 border border-white/15 text-white text-[11px] rounded-lg px-2.5 py-1.5 shadow-xl hidden group-hover:block whitespace-nowrap z-40">
-                        {item.label} {item.badge && `(${item.badge})`}
+                        {item.isWorkspaceItem
+                          ? `Ma Journée — ${currentPosteConfig.label} (${activePosteTaskCount} à traiter)`
+                          : `${item.label}${item.badge ? ` (${item.badge})` : ''}`}
                       </div>
                     )}
                   </button>
@@ -681,41 +791,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           );
         })}
-
-        {/* Administration category */}
-        <div className="pt-2 border-t border-white/5 space-y-1">
-          {!isCollapsed && (
-            <div className="text-[9px] font-extrabold tracking-widest text-slate-500 px-3 mb-1">
-              {adminCategory.label}
-            </div>
-          )}
-          {adminCategory.items.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeModule === item.id;
-            return (
-              <button
-                key={item.label}
-                onClick={() => onSelectModule(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group relative ${
-                  isActive
-                    ? 'bg-violet-600/35 text-white font-bold'
-                    : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-violet-400' : 'text-slate-500'}`} />
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
-                </div>
-
-                {isCollapsed && (
-                  <div className="absolute left-16 bg-slate-900 border border-white/15 text-white text-[11px] rounded-lg px-2.5 py-1.5 shadow-xl hidden group-hover:block whitespace-nowrap z-40">
-                    {item.label}
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
       </nav>
 
       {/* Notifications Popover Trigger & Badges (temps réel) */}

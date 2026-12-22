@@ -6,6 +6,7 @@ export interface User {
   name: string;
   role: UserRole;
   companyId: string;
+  posteScope?: string;
   createdAt: string;
 }
 

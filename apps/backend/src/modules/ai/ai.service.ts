@@ -420,11 +420,13 @@ export class AiService {
     const comparison = await this.budgetService.getComparison(companyId, currentYear);
     for (const row of comparison) {
       if (row.budgeted <= 0 || row.variancePercent === null) continue;
-      if (Math.abs(row.variancePercent) > BUDGET_VARIANCE_THRESHOLD_PERCENT) {
+      // On ne signale comme dépassement budgétaire que les dérives réelles (réel > budget + 20 %),
+      // jamais une sous-consommation (écart négatif, ex. -97 %).
+      if (row.variancePercent > BUDGET_VARIANCE_THRESHOLD_PERCENT) {
         anomalies.push({
           type: 'BUDGET_VARIANCE',
-          severity: Math.abs(row.variancePercent) > 50 ? 'HIGH' : 'MEDIUM',
-          message: `${row.accountCode} - ${row.label} : écart budgétaire de ${row.variancePercent.toFixed(1)}% (réel ${row.actual.toLocaleString('fr-FR')} XAF vs budget ${row.budgeted.toLocaleString('fr-FR')} XAF)`,
+          severity: row.variancePercent > 50 ? 'HIGH' : 'MEDIUM',
+          message: `${row.accountCode} - ${row.label} : dépassement budgétaire de +${row.variancePercent.toFixed(1)}% (réel ${row.actual.toLocaleString('fr-FR')} XAF vs budget ${row.budgeted.toLocaleString('fr-FR')} XAF)`,
         });
       }
     }

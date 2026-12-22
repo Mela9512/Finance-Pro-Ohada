@@ -628,7 +628,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               setNotifOpen(false);
               setProfileOpen(false);
             }}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
+            className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
             title={`Voir les tâches à traiter pour le poste ${currentPosteConfig.label}`}
           >
             <span className="px-1 py-0.2 rounded bg-[#2563EB] text-white text-[9px] font-black tracking-wide">
@@ -760,10 +760,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             }}
             placeholder={
               searchFilter === 'ALL'
-                ? 'Rechercher partout : modules, clients, factures, écritures, stocks, paie, comptes...'
-                : `Rechercher dans ${FILTER_LABELS.find((f) => f.key === searchFilter)?.label}...`
+                ? 'Rechercher un module, tiers, facture, écriture…'
+                : `Rechercher dans ${FILTER_LABELS.find((f) => f.key === searchFilter)?.label}…`
             }
-            className="w-full pl-10 pr-20 py-2 text-xs rounded-xl border focus:outline-none transition-all"
+            className="w-full pl-10 pr-16 py-2 text-xs rounded-xl border focus:outline-none transition-all"
             style={{
               background: '#F8F7FF',
               border: searchOpen ? '1.5px solid #6B4EFF' : '1.5px solid #EDE9FE',
@@ -964,7 +964,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           type="button"
           onClick={handleRefreshClick}
           disabled={isRefreshing}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90 disabled:opacity-60"
+          className="hidden sm:flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90 disabled:opacity-60"
           style={{
             background: refreshDoneFlash ? '#ECFDF5' : '#EDE9FE',
             color: refreshDoneFlash ? '#059669' : '#6B4EFF',
@@ -973,7 +973,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           title="Actualiser les données de l'entreprise"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-          <span className="hidden md:inline">
+          <span className="hidden xl:inline">
             {refreshDoneFlash ? 'Actualisé' : 'Actualiser'}
           </span>
         </button>
@@ -1231,12 +1231,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           type="button"
           onClick={onLogout}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90"
+          className="flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold transition-all hover:opacity-90"
           style={{ background: '#FEF2F2', color: '#EF4444', border: '1.5px solid #FECACA' }}
           title="Se déconnecter"
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">Déconnexion</span>
+          <span className="hidden xl:inline">Déconnexion</span>
         </button>
       </div>
     </header>

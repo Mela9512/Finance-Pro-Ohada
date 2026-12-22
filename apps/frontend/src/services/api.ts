@@ -22,6 +22,7 @@ const API_BASE = isVercelHosted ? '/api' : (import.meta.env.VITE_API_URL || '/ap
 
 const CSRF_EXEMPT_PATHS = new Set([
   '/auth/login',
+  '/auth/login-poste-key',
   '/auth/logout',
   '/auth/register',
   '/auth/forgot-password',
@@ -156,6 +157,22 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email: email.trim(), password }),
     });
+    resetCsrfToken();
+    await ensureCsrfToken().catch(() => undefined);
+    return result;
+  },
+
+  async loginWithPosteKey(
+    securityKey: string,
+    posteId?: string,
+  ): Promise<{ user: User; company: Company; companies?: Company[]; posteId: string }> {
+    const result = await request<{ user: User; company: Company; companies?: Company[]; posteId: string }>(
+      '/auth/login-poste-key',
+      {
+        method: 'POST',
+        body: JSON.stringify({ securityKey: securityKey.trim(), ...(posteId ? { posteId } : {}) }),
+      },
+    );
     resetCsrfToken();
     await ensureCsrfToken().catch(() => undefined);
     return result;
@@ -297,6 +314,24 @@ export const api = {
     request<{ message: string }>('/admin/invite', { method: 'POST', body: JSON.stringify(dto) }),
   completeOnboarding: (dto: Partial<Company>) =>
     request<Company>('/admin/onboarding', { method: 'POST', body: JSON.stringify(dto) }),
+
+  getPosteKeys: () =>
+    request<Record<string, { posteId: string; isProtected: boolean; updatedAt?: string }>>('/admin/poste-keys'),
+  setPosteKey: (posteId: string, securityKey: string) =>
+    request<{ posteId: string; isProtected: boolean; updatedAt?: string }>(
+      `/admin/poste-keys/${encodeURIComponent(posteId)}`,
+      { method: 'PUT', body: JSON.stringify({ securityKey }) },
+    ),
+  removePosteKey: (posteId: string) =>
+    request<{ posteId: string; isProtected: boolean }>(
+      `/admin/poste-keys/${encodeURIComponent(posteId)}`,
+      { method: 'DELETE' },
+    ),
+  verifyPosteKey: (posteId: string, securityKey: string) =>
+    request<{ valid: boolean; posteId: string }>(
+      `/admin/poste-keys/${encodeURIComponent(posteId)}/verify`,
+      { method: 'POST', body: JSON.stringify({ securityKey }) },
+    ),
 
   getBudgets: (exercice: number) => request<Budget[]>(`/budget?exercice=${exercice}`),
   getBudgetComparison: (exercice: number) => request<BudgetComparisonRow[]>(`/budget/comparison?exercice=${exercice}`),

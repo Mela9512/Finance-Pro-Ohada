@@ -4,7 +4,7 @@ import {
   LayoutDashboard, BookOpenCheck, Landmark, FileClock, ShieldCheck,
   TrendingUp, Wallet, FileSpreadsheet, Users, Truck, FolderOpen,
   Scale, Building2, Calendar, BarChart3, Bot, RefreshCw, Loader2,
-  Package, Users2, Target, Settings, Briefcase, ShoppingCart, Pencil, Check,
+  Package, Users2, Target, Settings, Briefcase, ShoppingCart, Pencil, Check, Clock, RotateCcw,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -39,6 +39,7 @@ interface WorkspaceStats {
   entriesCountAll: number;
   activeAccountsCount: number;
   balanceBalanced: boolean;
+  balanceGap: number;
   draftInvoicesCount: number;
   validatedSalesTotal: number;
   clientsCount: number;
@@ -65,6 +66,25 @@ interface WorkspaceStats {
   overBudgetCount: number;
   businessPlansCount: number;
   usersCount: number;
+  recentOps: Array<{
+    id: string;
+    date: string;
+    ref: string;
+    label: string;
+    amount: number;
+    status: string;
+    module: ModuleId;
+    subTab?: any;
+  }>;
+}
+
+interface KpiCardItem {
+  label: string;
+  value: string;
+  sub: string;
+  accent: string;
+  module: ModuleId;
+  subTab?: any;
 }
 
 interface QuickAction {
@@ -232,17 +252,42 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
   const [switchingCompanyId, setSwitchingCompanyId] = useState<string | null>(null);
   const [editingHolder, setEditingHolder] = useState(false);
   const [holderDraft, setHolderDraft] = useState('');
+  const [severityFilter, setSeverityFilter] = useState<'all' | 'critical' | 'warning' | 'info'>('all');
+  const [showDismissed, setShowDismissed] = useState(false);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
 
   const cfg = getWorkPosteConfig(activePoste);
   const theme = POSTE_THEME[activePoste];
   const tasks = posteTasks[activePoste] || [];
   const holderName = posteHolders[activePoste] || user?.name || cfg.label;
-  const holderInitials = getNameInitials(holderName);
   const cur = company?.currency || 'FCFA';
+  const todayKey = new Date().toISOString().substring(0, 10);
+  const dismissStorageKey = `melo_dismissed_tasks_v1_${company?.id || 'default'}_${activePoste}_${todayKey}`;
 
   useEffect(() => {
     setEditingHolder(false);
-  }, [activePoste]);
+    setSeverityFilter('all');
+    setShowDismissed(false);
+    try {
+      const raw = localStorage.getItem(dismissStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setDismissedIds(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      setDismissedIds([]);
+    }
+  }, [activePoste, dismissStorageKey]);
+
+  const toggleDismissTask = (taskId: string) => {
+    setDismissedIds((prev) => {
+      const next = prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId];
+      try {
+        localStorage.setItem(dismissStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const fmt = (v: number) =>
     `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} ${cur}`;
@@ -352,6 +397,34 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             if (bg > 0 && ((act - bg) / bg) * 100 > 20) overBudgetCount++;
           }
 
+          const balanceGap = Math.abs(totalBalDebit - totalBalCredit);
+
+          const recentOps = [
+            ...entries.slice(0, 5).map((e: any) => ({
+              id: `entry-${e.id}`,
+              date: String(e.date || '').substring(0, 10),
+              ref: e.entryNumber || e.journalType || 'OD',
+              label: e.description || 'Écriture comptable',
+              amount: Array.isArray(e.lines)
+                ? e.lines.reduce((s: number, l: any) => s + (Number(l.debit) || 0), 0)
+                : 0,
+              status: e.isValidated ? 'Validée' : 'Brouillard',
+              module: 'accounting' as ModuleId,
+              subTab: 'journaux',
+            })),
+            ...invoices.slice(0, 3).map((inv: any) => ({
+              id: `inv-${inv.id}`,
+              date: String(inv.date || '').substring(0, 10),
+              ref: inv.invoiceNumber || 'FAC',
+              label: `${inv.type === 'ACHAT' ? 'Achat' : 'Vente'} — ${inv.tierName || 'Tiers'}`,
+              amount: Number(inv.totalTTC) || 0,
+              status: inv.status || 'BROUILLON',
+              module: 'invoicing' as ModuleId,
+            })),
+          ]
+            .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+            .slice(0, 5);
+
           setStats({
             ca,
             resultatNet,
@@ -362,7 +435,8 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             entriesCountYear: yearEntries.length,
             entriesCountAll: entries.length,
             activeAccountsCount: balance.length,
-            balanceBalanced: Math.abs(totalBalDebit - totalBalCredit) < 1,
+            balanceBalanced: balanceGap < 1,
+            balanceGap,
             draftInvoicesCount: invoices.filter((i) => i.status === 'BROUILLON').length,
             validatedSalesTotal,
             clientsCount: clients.length,
@@ -389,6 +463,7 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             overBudgetCount,
             businessPlansCount: businessPlans.length,
             usersCount: Math.max(usersList.length, 1),
+            recentOps,
           });
         },
       )
@@ -401,82 +476,94 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
     };
   }, [activePoste, activeYear, company?.id, user?.role]);
 
-  const kpiCards = (() => {
+  const kpiCards: KpiCardItem[] = (() => {
     if (!stats) return [];
     switch (activePoste) {
       case 'dirigeant':
         return [
-          { label: 'Chiffre d’affaires', value: fmt(stats.ca), sub: `Exercice ${activeYear}`, accent: 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Résultat Net', value: fmt(stats.resultatNet), sub: `Marge : ${stats.margePct} %`, accent: stats.resultatNet >= 0 ? 'border-t-violet-600 text-violet-800' : 'border-t-rose-500 text-rose-700' },
-          { label: 'Trésorerie Globale', value: fmt(stats.totalTreso), sub: `Banque ${fmt(stats.banqueSolde)}`, accent: stats.totalTreso >= 0 ? 'border-t-blue-600 text-blue-800' : 'border-t-rose-500 text-rose-700' },
-          { label: 'Créances en retard', value: fmt(stats.overdueSalesTotal), sub: `${stats.overdueSalesCount} facture(s) échue(s)`, accent: stats.overdueSalesCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700' },
+          { label: 'Chiffre d’affaires', value: fmt(stats.ca), sub: `Exercice ${activeYear}`, accent: 'border-t-emerald-500 text-emerald-700', module: 'dashboard' },
+          { label: 'Résultat Net', value: fmt(stats.resultatNet), sub: `Marge : ${stats.margePct} %`, accent: stats.resultatNet >= 0 ? 'border-t-violet-600 text-violet-800' : 'border-t-rose-500 text-rose-700', module: 'financial-analysis' },
+          { label: 'Trésorerie Globale', value: fmt(stats.totalTreso), sub: `Banque ${fmt(stats.banqueSolde)}`, accent: stats.totalTreso >= 0 ? 'border-t-blue-600 text-blue-800' : 'border-t-rose-500 text-rose-700', module: 'treasury', subTab: 9 },
+          { label: 'Créances en retard', value: fmt(stats.overdueSalesTotal), sub: `${stats.overdueSalesCount} facture(s) échue(s)`, accent: stats.overdueSalesCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700', module: 'clients' },
         ];
       case 'comptable':
         return [
-          { label: `Écritures (${activeYear})`, value: String(stats.entriesCountYear), sub: `${stats.entriesCountAll} au total`, accent: 'border-t-blue-600 text-blue-800' },
-          { label: 'Comptes mouvementés', value: String(stats.activeAccountsCount), sub: stats.balanceBalanced ? 'Balance équilibrée' : 'Écart à vérifier', accent: stats.balanceBalanced ? 'border-t-emerald-500 text-emerald-700' : 'border-t-rose-500 text-rose-700' },
-          { label: 'Factures brouillon', value: String(stats.draftInvoicesCount), sub: 'À valider en journal', accent: stats.draftInvoicesCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Pièces GED archivées', value: String(stats.gedCount), sub: 'Justificatifs numériques', accent: 'border-t-violet-600 text-violet-800' },
+          { label: `Écritures (${activeYear})`, value: String(stats.entriesCountYear), sub: `${stats.entriesCountAll} au total`, accent: 'border-t-blue-600 text-blue-800', module: 'accounting', subTab: 'journaux' },
+          { label: 'Comptes mouvementés', value: String(stats.activeAccountsCount), sub: stats.balanceBalanced ? 'Balance équilibrée' : `Écart : ${fmt(stats.balanceGap)}`, accent: stats.balanceBalanced ? 'border-t-emerald-500 text-emerald-700' : 'border-t-rose-500 text-rose-700', module: 'accounting', subTab: 'balance' },
+          { label: 'Factures brouillon', value: String(stats.draftInvoicesCount), sub: 'À valider en journal', accent: stats.draftInvoicesCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700', module: 'invoicing' },
+          { label: 'Pièces GED archivées', value: String(stats.gedCount), sub: 'Justificatifs numériques', accent: 'border-t-violet-600 text-violet-800', module: 'documents' },
         ];
       case 'tresorier':
         return [
-          { label: 'Banques & Mobile Money', value: fmt(stats.banqueSolde), sub: 'Comptes 521 / 552', accent: stats.banqueSolde >= 0 ? 'border-t-emerald-500 text-emerald-700' : 'border-t-rose-500 text-rose-700' },
-          { label: 'Solde Caisse', value: fmt(stats.caisseSolde), sub: 'Compte 571', accent: stats.caisseSolde >= 0 ? 'border-t-blue-600 text-blue-800' : 'border-t-rose-500 text-rose-700' },
-          { label: 'Clients échus', value: fmt(stats.overdueSalesTotal), sub: `${stats.overdueSalesCount} encaissement(s)`, accent: 'border-t-amber-500 text-amber-700' },
-          { label: 'Fournisseurs échus', value: fmt(stats.overduePurchasesTotal), sub: `${stats.overduePurchasesCount} décaissement(s)`, accent: 'border-t-rose-500 text-rose-700' },
+          { label: 'Banques & Mobile Money', value: fmt(stats.banqueSolde), sub: 'Comptes 521 / 552', accent: stats.banqueSolde >= 0 ? 'border-t-emerald-500 text-emerald-700' : 'border-t-rose-500 text-rose-700', module: 'treasury', subTab: 2 },
+          { label: 'Solde Caisse', value: fmt(stats.caisseSolde), sub: 'Compte 571', accent: stats.caisseSolde >= 0 ? 'border-t-blue-600 text-blue-800' : 'border-t-rose-500 text-rose-700', module: 'treasury', subTab: 2 },
+          { label: 'Clients échus', value: fmt(stats.overdueSalesTotal), sub: `${stats.overdueSalesCount} encaissement(s)`, accent: 'border-t-amber-500 text-amber-700', module: 'clients' },
+          { label: 'Fournisseurs échus', value: fmt(stats.overduePurchasesTotal), sub: `${stats.overduePurchasesCount} décaissement(s)`, accent: 'border-t-rose-500 text-rose-700', module: 'suppliers' },
         ];
       case 'fiscaliste':
         return [
-          { label: 'TVA Collectée (443)', value: fmt(stats.tvaCollectee), sub: 'Sur ventes taxables', accent: 'border-t-indigo-600 text-indigo-800' },
-          { label: 'TVA Déductible (445)', value: fmt(stats.tvaDeductible), sub: 'Sur achats & frais', accent: 'border-t-emerald-500 text-emerald-700' },
-          { label: 'TVA Nette (444)', value: fmt(stats.tvaNette), sub: stats.tvaNette >= 0 ? 'À reverser' : 'Crédit reportable', accent: stats.tvaNette > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Retenues AIR', value: fmt(stats.airTotal), sub: 'Acompte impôt sur revenu', accent: 'border-t-violet-600 text-violet-800' },
+          { label: 'TVA Collectée (443)', value: fmt(stats.tvaCollectee), sub: 'Sur ventes taxables', accent: 'border-t-indigo-600 text-indigo-800', module: 'fiscalite', subTab: 3 },
+          { label: 'TVA Déductible (445)', value: fmt(stats.tvaDeductible), sub: 'Sur achats & frais', accent: 'border-t-emerald-500 text-emerald-700', module: 'fiscalite', subTab: 3 },
+          { label: 'TVA Nette (444)', value: fmt(stats.tvaNette), sub: stats.tvaNette >= 0 ? 'À reverser' : 'Crédit reportable', accent: stats.tvaNette > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700', module: 'fiscalite', subTab: 1 },
+          { label: 'Retenues AIR', value: fmt(stats.airTotal), sub: 'Acompte impôt sur revenu', accent: 'border-t-violet-600 text-violet-800', module: 'fiscalite', subTab: 1 },
         ];
       case 'commercial':
         return [
-          { label: 'Ventes Facturées TTC', value: fmt(stats.validatedSalesTotal), sub: 'Factures validées', accent: 'border-t-sky-600 text-sky-800' },
-          { label: 'Clients Actifs', value: String(stats.clientsCount), sub: 'Portefeuille commercial', accent: 'border-t-blue-600 text-blue-800' },
-          { label: 'Créances Échues', value: fmt(stats.overdueSalesTotal), sub: `${stats.overdueSalesCount} facture(s) à relancer`, accent: stats.overdueSalesCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Commandes en cours', value: String(stats.pendingOrdersCount), sub: `${stats.draftInvoicesCount} facture(s) brouillon`, accent: 'border-t-amber-500 text-amber-700' },
+          { label: 'Ventes Facturées TTC', value: fmt(stats.validatedSalesTotal), sub: 'Factures validées', accent: 'border-t-sky-600 text-sky-800', module: 'invoicing' },
+          { label: 'Clients Actifs', value: String(stats.clientsCount), sub: 'Portefeuille commercial', accent: 'border-t-blue-600 text-blue-800', module: 'clients' },
+          { label: 'Créances Échues', value: fmt(stats.overdueSalesTotal), sub: `${stats.overdueSalesCount} facture(s) à relancer`, accent: stats.overdueSalesCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700', module: 'clients' },
+          { label: 'Commandes en cours', value: String(stats.pendingOrdersCount), sub: `${stats.draftInvoicesCount} facture(s) brouillon`, accent: 'border-t-amber-500 text-amber-700', module: 'commandes' },
         ];
       case 'stocks':
         return [
-          { label: 'Valeur Stock (CUMP)', value: fmt(stats.stockValue), sub: 'Inventaire valorisé', accent: 'border-t-teal-600 text-teal-800' },
-          { label: 'Ruptures de Stock', value: String(stats.outOfStockCount), sub: 'Articles à réapprovisionner', accent: stats.outOfStockCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Dettes Fournisseurs Échues', value: fmt(stats.overduePurchasesTotal), sub: `${stats.overduePurchasesCount} facture(s) échue(s)`, accent: stats.overduePurchasesCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Immobilisations Actives', value: String(stats.activeImmosCount), sub: 'Actifs amortissables', accent: 'border-t-indigo-600 text-indigo-800' },
+          { label: 'Valeur Stock (CUMP)', value: fmt(stats.stockValue), sub: 'Inventaire valorisé', accent: 'border-t-teal-600 text-teal-800', module: 'stocks' },
+          { label: 'Ruptures de Stock', value: String(stats.outOfStockCount), sub: 'Articles à réapprovisionner', accent: stats.outOfStockCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700', module: 'stocks' },
+          { label: 'Dettes Fournisseurs Échues', value: fmt(stats.overduePurchasesTotal), sub: `${stats.overduePurchasesCount} facture(s) échue(s)`, accent: stats.overduePurchasesCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700', module: 'suppliers' },
+          { label: 'Immobilisations Actives', value: String(stats.activeImmosCount), sub: 'Actifs amortissables', accent: 'border-t-indigo-600 text-indigo-800', module: 'immobilisations' },
         ];
       case 'rh':
         return [
-          { label: 'Salariés Actifs', value: String(stats.activeEmployeesCount), sub: 'Effectif enregistré', accent: 'border-t-pink-600 text-pink-800' },
-          { label: 'Masse Salariale Brute', value: fmt(stats.payrollGrossMonth), sub: 'Mois en cours', accent: 'border-t-indigo-600 text-indigo-800' },
-          { label: 'Net à Payer (Mois)', value: fmt(stats.payrollNetMonth), sub: 'Bulletins du mois', accent: 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Bulletins Brouillon', value: String(stats.draftBulletinsCount), sub: 'À valider en journal SA', accent: stats.draftBulletinsCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700' },
+          { label: 'Salariés Actifs', value: String(stats.activeEmployeesCount), sub: 'Effectif enregistré', accent: 'border-t-pink-600 text-pink-800', module: 'paie' },
+          { label: 'Masse Salariale Brute', value: fmt(stats.payrollGrossMonth), sub: 'Mois en cours', accent: 'border-t-indigo-600 text-indigo-800', module: 'paie' },
+          { label: 'Net à Payer (Mois)', value: fmt(stats.payrollNetMonth), sub: 'Bulletins du mois', accent: 'border-t-emerald-500 text-emerald-700', module: 'paie' },
+          { label: 'Bulletins Brouillon', value: String(stats.draftBulletinsCount), sub: 'À valider en journal SA', accent: stats.draftBulletinsCount > 0 ? 'border-t-amber-500 text-amber-700' : 'border-t-emerald-500 text-emerald-700', module: 'paie' },
         ];
       case 'controleur':
         return [
-          { label: `Budget Exercice ${activeYear}`, value: fmt(stats.budgetTotal), sub: 'Enveloppe prévisionnelle', accent: 'border-t-purple-600 text-purple-800' },
-          { label: 'Réalisé Cumulé', value: fmt(stats.budgetRealized), sub: stats.budgetTotal > 0 ? `${Math.round((stats.budgetRealized / stats.budgetTotal) * 100)} % consommé` : 'Aucun budget saisi', accent: 'border-t-blue-600 text-blue-800' },
-          { label: 'Dépassements (> 20 %)', value: String(stats.overBudgetCount), sub: 'Lignes en dérive', accent: stats.overBudgetCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700' },
-          { label: 'Business Plans', value: String(stats.businessPlansCount), sub: 'Modèles financiers actifs', accent: 'border-t-indigo-600 text-indigo-800' },
+          { label: `Budget Exercice ${activeYear}`, value: fmt(stats.budgetTotal), sub: 'Enveloppe prévisionnelle', accent: 'border-t-purple-600 text-purple-800', module: 'budget' },
+          { label: 'Réalisé Cumulé', value: fmt(stats.budgetRealized), sub: stats.budgetTotal > 0 ? `${Math.round((stats.budgetRealized / stats.budgetTotal) * 100)} % consommé` : 'Aucun budget saisi', accent: 'border-t-blue-600 text-blue-800', module: 'budget' },
+          { label: 'Dépassements (> 20 %)', value: String(stats.overBudgetCount), sub: 'Lignes en dérive', accent: stats.overBudgetCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700', module: 'budget' },
+          { label: 'Business Plans', value: String(stats.businessPlansCount), sub: 'Modèles financiers actifs', accent: 'border-t-indigo-600 text-indigo-800', module: 'business-plan' },
         ];
       case 'admin':
         return [
-          { label: 'Utilisateurs / Accès', value: String(stats.usersCount), sub: 'Comptes RBAC actifs', accent: 'border-t-slate-700 text-slate-900' },
-          { label: 'Entreprises Gérées', value: String(Math.max(companies.length, 1)), sub: 'Portefeuille multi-sociétés', accent: 'border-t-indigo-600 text-indigo-800' },
-          { label: 'Documents GED', value: String(stats.gedCount), sub: 'Pièces stockées sécurisées', accent: 'border-t-blue-600 text-blue-800' },
-          { label: `Exercice ${activeYear}`, value: company?.isExerciceClosed ? 'Clôturé' : 'Ouvert', sub: company?.rccm && company?.nif ? 'Fiche légale complète' : 'RCCM / NIF à compléter', accent: company?.rccm && company?.nif ? 'border-t-emerald-500 text-emerald-700' : 'border-t-amber-500 text-amber-700' },
+          { label: 'Utilisateurs / Accès', value: String(stats.usersCount), sub: 'Comptes RBAC actifs', accent: 'border-t-slate-700 text-slate-900', module: 'auth', subTab: 'users' },
+          { label: 'Entreprises Gérées', value: String(Math.max(companies.length, 1)), sub: 'Portefeuille multi-sociétés', accent: 'border-t-indigo-600 text-indigo-800', module: 'admin' },
+          { label: 'Documents GED', value: String(stats.gedCount), sub: 'Pièces stockées sécurisées', accent: 'border-t-blue-600 text-blue-800', module: 'documents' },
+          { label: `Exercice ${activeYear}`, value: company?.isExerciceClosed ? 'Clôturé' : 'Ouvert', sub: company?.rccm && company?.nif ? 'Fiche légale complète' : 'RCCM / NIF à compléter', accent: company?.rccm && company?.nif ? 'border-t-emerald-500 text-emerald-700' : 'border-t-amber-500 text-amber-700', module: 'admin' },
         ];
       case 'cabinet':
       default:
         return [
-          { label: 'Dossiers / Entités', value: String(Math.max(companies.length, 1)), sub: 'Portefeuille cabinet', accent: 'border-t-violet-600 text-violet-800' },
-          { label: 'Équilibre Balance', value: stats.balanceBalanced ? 'Équilibrée' : 'Écart détecté', sub: `${stats.activeAccountsCount} comptes actifs`, accent: stats.balanceBalanced ? 'border-t-emerald-500 text-emerald-700' : 'border-t-rose-500 text-rose-700' },
-          { label: 'Anomalies détectées', value: String(stats.anomaliesCount), sub: 'Points de révision', accent: stats.anomaliesCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700' },
-          { label: `Exercice ${activeYear}`, value: company?.isExerciceClosed ? 'Clôturé' : 'Ouvert', sub: 'Norme SYSCOHADA Révisé', accent: company?.isExerciceClosed ? 'border-t-slate-600 text-slate-800' : 'border-t-blue-600 text-blue-800' },
+          { label: 'Dossiers / Entités', value: String(Math.max(companies.length, 1)), sub: 'Portefeuille cabinet', accent: 'border-t-violet-600 text-violet-800', module: 'admin' },
+          { label: 'Équilibre Balance', value: stats.balanceBalanced ? 'Équilibrée' : 'Écart détecté', sub: stats.balanceBalanced ? `${stats.activeAccountsCount} comptes actifs` : `Écart : ${fmt(stats.balanceGap)}`, accent: stats.balanceBalanced ? 'border-t-emerald-500 text-emerald-700' : 'border-t-rose-500 text-rose-700', module: 'accounting', subTab: 'balance' },
+          { label: 'Anomalies détectées', value: String(stats.anomaliesCount), sub: 'Points de révision', accent: stats.anomaliesCount > 0 ? 'border-t-rose-500 text-rose-700' : 'border-t-emerald-500 text-emerald-700', module: 'accounting', subTab: 'controles' },
+          { label: `Exercice ${activeYear}`, value: company?.isExerciceClosed ? 'Clôturé' : 'Ouvert', sub: 'Norme SYSCOHADA Révisé', accent: company?.isExerciceClosed ? 'border-t-slate-600 text-slate-800' : 'border-t-blue-600 text-blue-800', module: 'reports', subTab: 2 },
         ];
     }
   })();
+
+  const activeTasks = tasks.filter((t) => !dismissedIds.includes(t.id));
+  const dismissedTasks = tasks.filter((t) => dismissedIds.includes(t.id));
+  const doneCount = dismissedTasks.length;
+  const progressPct = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 100;
+
+  const filteredTasks = (showDismissed ? tasks : activeTasks).filter((t) =>
+    severityFilter === 'all' ? true : t.severity === severityFilter,
+  );
+  const criticalCount = activeTasks.filter((t) => t.severity === 'critical').length;
+  const warningCount = activeTasks.filter((t) => t.severity === 'warning').length;
+  const infoCount = activeTasks.filter((t) => t.severity === 'info').length;
 
   const handlePrimaryCta = () => {
     const cta = theme.primaryCta;
@@ -488,69 +575,68 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-10">
-      {/* Bannière Exécutive du Poste avec titulaire éditable ([AN] Awa NDIAYE / Comptable) */}
-      <div className={`rounded-2xl bg-gradient-to-r ${theme.gradient} text-white p-6 shadow-lg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4`}>
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-full bg-[#2563EB] border-2 border-white/35 flex items-center justify-center shrink-0 shadow-md">
-            <span className="font-black text-base tracking-wide text-white">{holderInitials}</span>
+    <div className="space-y-5 pb-28">
+      {/* Bannière Exécutive compacte du Poste (sans doublon d'avatar avec la Navbar) */}
+      <div className={`rounded-2xl bg-gradient-to-r ${theme.gradient} text-white px-5 py-4 shadow-lg flex flex-col md:flex-row md:items-center md:justify-between gap-4`}>
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/15 text-white/95">
+              {cfg.code} · {cfg.label}
+            </span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20 text-white/85">
+              Exercice {activeYear} · {company?.name}
+            </span>
+            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/25">
+              {tasks.length === 0 ? 'Tout est à jour' : `${doneCount} / ${tasks.length} vérifiée(s) aujourd’hui`}
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/15 text-white/90">
-                {cfg.code} · {cfg.label}
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/20 text-white/85">
-                Exercice {activeYear} · {company?.name}
-              </span>
-            </div>
-            {editingHolder ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (holderDraft.trim()) {
-                    onUpdatePosteHolder(activePoste, holderDraft.trim());
-                  }
-                  setEditingHolder(false);
-                }}
-                className="flex items-center gap-2 mt-1.5"
+          {editingHolder ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (holderDraft.trim()) {
+                  onUpdatePosteHolder(activePoste, holderDraft.trim());
+                }
+                setEditingHolder(false);
+              }}
+              className="flex items-center gap-2 pt-1"
+            >
+              <input
+                type="text"
+                value={holderDraft}
+                onChange={(e) => setHolderDraft(e.target.value)}
+                placeholder="Nom du responsable de ce poste…"
+                autoFocus
+                className="px-3 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-300"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1"
               >
-                <input
-                  type="text"
-                  value={holderDraft}
-                  onChange={(e) => setHolderDraft(e.target.value)}
-                  placeholder="Nom du responsable de ce poste…"
-                  autoFocus
-                  className="px-3 py-1.5 rounded-xl bg-white text-slate-900 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-300"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1"
-                >
-                  <Check className="w-3.5 h-3.5" /> Enregistrer
-                </button>
-              </form>
-            ) : (
-              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-black tracking-tight">{holderName}</h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHolderDraft(holderName);
-                    setEditingHolder(true);
-                  }}
-                  className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white/90 transition-colors"
-                  title={`Modifier le nom assigné au poste ${cfg.label}`}
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-            <p className="text-xs text-white/80 mt-0.5">{cfg.label} — {cfg.shortDesc}</p>
-          </div>
+                <Check className="w-3.5 h-3.5" /> Enregistrer
+              </button>
+            </form>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base sm:text-lg font-black tracking-tight">{theme.heroTitle}</h2>
+              <span className="text-xs text-white/75 font-semibold hidden sm:inline">· {holderName}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setHolderDraft(holderName);
+                  setEditingHolder(true);
+                }}
+                className="p-1 rounded-lg bg-white/10 hover:bg-white/25 text-white/85 transition-colors"
+                title={`Modifier le responsable assigné au poste ${cfg.label}`}
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+          <p className="text-xs text-white/80">{cfg.shortDesc}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handlePrimaryCta}
@@ -562,59 +648,127 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
         </div>
       </div>
 
-      {/* 4 Cartes KPI dédiées au poste */}
+      {/* 4 Cartes KPI dédiées au poste — toutes cliquables */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {loading
           ? Array.from({ length: 4 }).map((_, idx) => (
               <div key={idx} className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm h-24 animate-pulse" />
             ))
           : kpiCards.map((kpi, idx) => (
-              <div
+              <button
                 key={idx}
-                className={`bg-white rounded-2xl p-4 border border-slate-200/80 border-t-4 ${kpi.accent.split(' ')[0]} shadow-sm`}
+                type="button"
+                onClick={() => onNavigate(kpi.module, kpi.subTab)}
+                className={`text-left bg-white rounded-2xl p-4 border border-slate-200/80 border-t-4 ${kpi.accent.split(' ')[0]} shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all group`}
               >
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                  {kpi.label}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    {kpi.label}
+                  </div>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#2563EB] transition-colors shrink-0" />
                 </div>
                 <div className={`text-lg font-black font-mono tabular-nums mt-1.5 ${kpi.accent.split(' ')[1]}`}>
                   {kpi.value}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">{kpi.sub}</div>
-              </div>
+              </button>
             ))}
       </div>
 
-      {/* Corps Principal : File à traiter (7 cols) + Raccourcis & Tous les postes (5 cols) */}
+      {/* Corps Principal : File à traiter + Activité récente (7 cols) | Raccourcis & Postes (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <span>Actions à traiter — {cfg.label}</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#EEF4FF] text-[#2563EB]">
-                    {tasks.length} à traiter
-                  </span>
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Liste générée en temps réel à partir de vos écritures, factures, stocks, paie, budgets et obligations OHADA.
-                </p>
+            <div className="px-5 py-4 border-b border-slate-100 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                    <span>Actions à traiter — {cfg.label}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#EEF4FF] text-[#2563EB]">
+                      {activeTasks.length} restante{activeTasks.length > 1 ? 's' : ''}
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Priorités temps réel générées depuis vos écritures, factures, stocks, paie, budgets et obligations OHADA.
+                  </p>
+                </div>
+                {doneCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDismissed((v) => !v)}
+                    className="text-[11px] font-bold text-slate-500 hover:text-blue-600 inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>{showDismissed ? 'Masquer vérifiées' : `Voir ${doneCount} vérifiée(s)`}</span>
+                  </button>
+                )}
               </div>
+
+              {/* Jauge d'avancement du jour */}
+              {tasks.length > 0 && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+                    <span>Avancement du jour</span>
+                    <span className="text-emerald-700 font-extrabold">{progressPct} % ({doneCount}/{tasks.length})</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Filtres par gravité */}
+              {tasks.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                  {[
+                    { key: 'all' as const, label: `Toutes (${activeTasks.length})`, cls: 'bg-slate-900 text-white' },
+                    { key: 'critical' as const, label: `Critiques (${criticalCount})`, cls: 'bg-rose-600 text-white' },
+                    { key: 'warning' as const, label: `Attention (${warningCount})`, cls: 'bg-amber-500 text-white' },
+                    { key: 'info' as const, label: `À suivre (${infoCount})`, cls: 'bg-blue-600 text-white' },
+                  ].map((pill) => {
+                    const active = severityFilter === pill.key;
+                    return (
+                      <button
+                        key={pill.key}
+                        type="button"
+                        onClick={() => setSeverityFilter(pill.key)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all ${
+                          active
+                            ? pill.cls
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {tasks.length === 0 ? (
+            {filteredTasks.length === 0 ? (
               <div className="p-8 text-center space-y-2">
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
-                <div className="text-sm font-extrabold text-slate-800">Tout est à jour sur le poste {cfg.label}</div>
+                <div className="text-sm font-extrabold text-slate-800">
+                  {activeTasks.length === 0
+                    ? `Tout est à jour sur le poste ${cfg.label}`
+                    : 'Aucune action dans cette catégorie'}
+                </div>
                 <p className="text-xs text-slate-500">
-                  Aucune alerte critique ou tâche urgente en attente pour cette entreprise.
+                  {activeTasks.length === 0
+                    ? 'Toutes les tâches et alertes prioritaires du jour ont été vérifiées.'
+                    : 'Sélectionnez un autre filtre pour afficher les autres tâches.'}
                 </p>
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {tasks.map((task) => {
+                {filteredTasks.map((task) => {
+                  const isDismissed = dismissedIds.includes(task.id);
                   const badgeCls =
                     task.severity === 'critical'
                       ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -627,31 +781,91 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                   return (
                     <div
                       key={task.id}
-                      className="px-5 py-3.5 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-4"
+                      className={`px-5 py-3.5 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-3 ${
+                        isDismissed ? 'opacity-55 bg-slate-50/50' : ''
+                      }`}
                     >
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 space-y-1 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-md border ${badgeCls}`}>
                             {badgeLbl}
                           </span>
-                          <span className="text-xs font-extrabold text-slate-900">{task.title}</span>
+                          <span className={`text-xs font-extrabold text-slate-900 ${isDismissed ? 'line-through' : ''}`}>
+                            {task.title}
+                          </span>
                         </div>
                         <p className="text-[11px] text-slate-500 leading-relaxed">{task.detail}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(task.module, task.subTab)}
-                        className="px-3 py-1.5 rounded-xl bg-[#EEF4FF] hover:bg-[#2563EB] text-[#2563EB] hover:text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-all"
-                      >
-                        <span>Traiter</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleDismissTask(task.id)}
+                          className={`p-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
+                            isDismissed
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                              : 'border-slate-200 text-slate-400 hover:text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50'
+                          }`}
+                          title={isDismissed ? 'Remettre à traiter' : 'Marquer comme vérifié pour aujourd’hui'}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(task.module, task.subTab)}
+                          className="px-3 py-1.5 rounded-xl bg-[#EEF4FF] hover:bg-[#2563EB] text-[#2563EB] hover:text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-all"
+                        >
+                          <span>Traiter</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
               </div>
             )}
           </div>
+
+          {/* Dernières opérations récentes */}
+          {stats && stats.recentOps.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-indigo-500" />
+                  <h3 className="text-sm font-extrabold text-slate-900">Dernières opérations enregistrées</h3>
+                </div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Activité récente
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {stats.recentOps.map((op) => (
+                  <button
+                    key={op.id}
+                    type="button"
+                    onClick={() => onNavigate(op.module, op.subTab)}
+                    className="w-full text-left px-5 py-3 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-3 group"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          {op.ref}
+                        </span>
+                        <span className="text-xs font-bold text-slate-800 group-hover:text-[#2563EB] truncate">
+                          {op.label}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {op.date || 'Date non précisée'} · {op.status}
+                      </div>
+                    </div>
+                    <div className="text-xs font-mono font-extrabold text-slate-700 shrink-0">
+                      {fmt(op.amount)}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Vue Portefeuille Multi-Dossiers dédiée au Cabinet (externe) et Administrateur */}
           {(activePoste === 'cabinet' || activePoste === 'admin') && companies.length > 0 && (
@@ -750,44 +964,46 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-3">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              CHANGER DE POSTE EN 1 CLIC ({WORK_POSTES.length} POSTES)
-            </div>
-            <div className="space-y-1 max-h-80 overflow-y-auto pr-1">
-              {WORK_POSTES.map((p) => {
-                const isAct = p.id === activePoste;
-                const count = posteTasks[p.id]?.length || 0;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onSelectPoste(p.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${
-                      isAct ? 'bg-[#EEF4FF] text-[#2563EB] font-extrabold' : 'hover:bg-slate-50 text-slate-700 font-semibold'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-                          isAct ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {getNameInitials(posteHolders[p.id] || p.label)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs truncate leading-tight">{posteHolders[p.id] || p.label}</div>
-                        <div className="text-[10px] text-slate-400 font-medium truncate">{p.label}</div>
+          {!user?.posteScope && (
+            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-3">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                CHANGER DE POSTE EN 1 CLIC ({WORK_POSTES.length} POSTES)
+              </div>
+              <div className="space-y-1 max-h-80 overflow-y-auto pr-1">
+                {WORK_POSTES.map((p) => {
+                  const isAct = p.id === activePoste;
+                  const count = posteTasks[p.id]?.length || 0;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => onSelectPoste(p.id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${
+                        isAct ? 'bg-[#EEF4FF] text-[#2563EB] font-extrabold' : 'hover:bg-slate-50 text-slate-700 font-semibold'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                            isAct ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {getNameInitials(posteHolders[p.id] || p.label)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs truncate leading-tight">{posteHolders[p.id] || p.label}</div>
+                          <div className="text-[10px] text-slate-400 font-medium truncate">{p.label}</div>
+                        </div>
                       </div>
-                    </div>
-                    <span className={`text-[11px] tabular-nums whitespace-nowrap ${isAct ? 'font-bold text-slate-600' : 'text-slate-400'}`}>
-                      {count} à traiter
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className={`text-[11px] tabular-nums whitespace-nowrap ${isAct ? 'font-bold text-slate-600' : 'text-slate-400'}`}>
+                        {count} à traiter
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

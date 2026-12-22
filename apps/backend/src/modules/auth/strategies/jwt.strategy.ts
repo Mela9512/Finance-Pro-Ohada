@@ -12,6 +12,7 @@ export interface JwtPayload {
   email: string;
   role: string;
   companyId: string;
+  posteScope?: string;
 }
 
 function cookieExtractor(req: Request): string | null {
@@ -35,6 +36,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const user = await this.users.findOne({ where: { id: payload.sub } });
     if (!user) {
       throw new UnauthorizedException('Utilisateur introuvable');
+    }
+    if (payload.posteScope) {
+      return {
+        userId: user.id,
+        email: user.email,
+        role: payload.role || user.role,
+        companyId: payload.companyId || user.companyId,
+        posteScope: payload.posteScope,
+      };
     }
     return { userId: user.id, email: user.email, role: user.role, companyId: user.companyId };
   }

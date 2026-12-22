@@ -159,6 +159,13 @@ export class CompanyEntity {
   @Column({ type: 'simple-json', nullable: true })
   payrollEmployerContributions?: { label: string; rate: number; ceiling?: number }[];
 
+  // ─── Clés de sécurité par poste métier (hashées bcrypt, jamais exposées en clair) ──
+  @Column({ type: 'simple-json', nullable: true, select: false })
+  posteSecurityKeys?: Record<
+    string,
+    { hash: string; keyDigest?: string; updatedAt: string; updatedBy?: string }
+  >;
+
   // ─── Statut ───────────────────────────────────────────────────────────────
   @Column({ default: false })
   isOnboarded: boolean;

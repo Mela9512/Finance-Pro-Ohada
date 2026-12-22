@@ -4,9 +4,13 @@ import { Loader2 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { Sidebar, ModuleId } from './components/Sidebar';
 import { AIAssistantWidget } from './components/AIAssistantWidget';
+import { PosteLockModal } from './components/PosteLockModal';
+import { api } from './services/api';
 import {
   EMPTY_POSTE_TASKS,
   PosteHoldersMap,
+  PosteKeysStatusMap,
+  PosteKeyStatus,
   WorkPosteId,
   WorkPosteTasksMap,
   fetchWorkPosteTasks,
@@ -14,7 +18,9 @@ import {
   getWorkPosteConfig,
   loadPosteHolders,
   loadSavedWorkPoste,
+  loadUnlockedPosteForSession,
   savePosteHolders,
+  saveUnlockedPosteForSession,
   saveWorkPoste,
 } from './utils/workPostes';
 import { LoginScreen } from './components/LoginScreen';
@@ -75,19 +81,59 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
 const AppShell: React.FC = () => {
   const { user, company, isLoading, logout, refreshCompany } = useAuth();
-  const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
-  const [activeSubTab, setActiveSubTab] = useState<any>(undefined);
-  const [refreshNonce, setRefreshNonce] = useState(0);
   const [activePoste, setActivePoste] = useState<WorkPosteId>(() => loadSavedWorkPoste());
+  const [activeModule, setActiveModule] = useState<ModuleId>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultModule);
+  const [activeSubTab, setActiveSubTab] = useState<any>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultSubTab);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [posteTasks, setPosteTasks] = useState<WorkPosteTasksMap>(EMPTY_POSTE_TASKS);
   const [posteHolders, setPosteHolders] = useState<PosteHoldersMap>(() =>
     getDefaultPosteHolders(),
   );
+  const [posteKeysStatus, setPosteKeysStatus] = useState<PosteKeysStatusMap>({});
+  const [posteKeysLoaded, setPosteKeysLoaded] = useState(false);
+  const [unlockedPoste, setUnlockedPoste] = useState<WorkPosteId | null>(null);
+  const [pendingUnlockPoste, setPendingUnlockPoste] = useState<WorkPosteId | null>(null);
+
+  const lockedToPoste = (user?.posteScope as WorkPosteId | undefined) || null;
 
   useEffect(() => {
     if (!company?.id) return;
     setPosteHolders(loadPosteHolders(company.id, user?.name));
-  }, [company?.id, user?.name]);
+    if (lockedToPoste) {
+      const cfg = getWorkPosteConfig(lockedToPoste);
+      setActivePoste(lockedToPoste);
+      saveWorkPoste(lockedToPoste);
+      setUnlockedPoste(lockedToPoste);
+      saveUnlockedPosteForSession(company.id, user?.id, lockedToPoste);
+      setActiveModule(cfg.defaultModule);
+      setActiveSubTab(cfg.defaultSubTab);
+    } else {
+      setUnlockedPoste(loadUnlockedPosteForSession(company.id, user?.id));
+    }
+  }, [company?.id, user?.id, user?.name, lockedToPoste]);
+
+  useEffect(() => {
+    if (!company?.id || !company.isOnboarded) {
+      setPosteKeysLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    setPosteKeysLoaded(false);
+    api
+      .getPosteKeys()
+      .then((map) => {
+        if (!cancelled) setPosteKeysStatus(map as PosteKeysStatusMap);
+      })
+      .catch(() => {
+        // Fallback non bloquant si indisponible
+      })
+      .finally(() => {
+        if (!cancelled) setPosteKeysLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [company?.id, company?.isOnboarded, refreshNonce]);
 
   const handleUpdatePosteHolder = (posteId: WorkPosteId, holderName: string) => {
     setPosteHolders((prev) => {
@@ -95,6 +141,28 @@ const AppShell: React.FC = () => {
       savePosteHolders(company?.id, next);
       return next;
     });
+  };
+
+  const handlePosteKeyUpdated = (posteId: WorkPosteId, status: PosteKeyStatus) => {
+    setPosteKeysStatus((prev) => ({ ...prev, [posteId]: status }));
+    if (posteId === activePoste && status.isProtected) {
+      setUnlockedPoste(activePoste);
+      saveUnlockedPosteForSession(company?.id, user?.id, activePoste);
+    } else if (posteId === unlockedPoste && !status.isProtected) {
+      setUnlockedPoste(null);
+      saveUnlockedPosteForSession(company?.id, user?.id, null);
+    }
+  };
+
+  const handleLockActivePoste = () => {
+    setUnlockedPoste(null);
+    saveUnlockedPosteForSession(company?.id, user?.id, null);
+  };
+
+  const handleLogoutWithLockReset = async () => {
+    setUnlockedPoste(null);
+    saveUnlockedPosteForSession(company?.id, user?.id, null);
+    await logout();
   };
   const [activeYear, setActiveYear] = useState<string>(() => {
     try {
@@ -128,13 +196,42 @@ const AppShell: React.FC = () => {
     };
   }, [company?.id, company?.isOnboarded, company?.rccm, company?.nif, company?.currency, company?.isExerciceClosed, activeYear, refreshNonce]);
 
-  const handleSelectPoste = (posteId: WorkPosteId) => {
+  const applyPosteSwitch = (posteId: WorkPosteId, unlockedByKey: boolean) => {
+    const cfg = getWorkPosteConfig(posteId);
     setActivePoste(posteId);
     saveWorkPoste(posteId);
-    // Ouvre directement l'écran dédié « Ma Journée » du poste sélectionné
-    setActiveModule('workspace');
-    setActiveSubTab(undefined);
+    if (unlockedByKey) {
+      setUnlockedPoste(posteId);
+      saveUnlockedPosteForSession(company?.id, user?.id, posteId);
+    } else if (unlockedPoste && unlockedPoste !== posteId) {
+      // Quitter un poste protégé le reverrouille automatiquement pour les autres utilisateurs
+      setUnlockedPoste(null);
+      saveUnlockedPosteForSession(company?.id, user?.id, null);
+    }
+    // Ouvre directement le module métier principal du poste sélectionné
+    // (l'écran dédié « Ma Journée » reste accessible dans le menu de chaque poste)
+    setActiveModule(cfg.defaultModule);
+    setActiveSubTab(cfg.defaultSubTab);
   };
+
+  const handleSelectPoste = (posteId: WorkPosteId) => {
+    // Un collaborateur connecté via une clé de poste reste isolé sur son propre poste
+    if (lockedToPoste && posteId !== lockedToPoste) {
+      return;
+    }
+    const isProtected = Boolean(posteKeysStatus[posteId]?.isProtected);
+    if (isProtected && unlockedPoste !== posteId) {
+      setPendingUnlockPoste(posteId);
+      return;
+    }
+    applyPosteSwitch(posteId, isProtected && unlockedPoste === posteId);
+  };
+
+  const isActivePosteLocked =
+    !lockedToPoste &&
+    posteKeysLoaded &&
+    Boolean(posteKeysStatus[activePoste]?.isProtected) &&
+    unlockedPoste !== activePoste;
 
   const getModuleTitle = (id: ModuleId) => {
     switch (id) {
@@ -180,6 +277,11 @@ const AppShell: React.FC = () => {
         onSelectPoste={handleSelectPoste}
         posteTasks={posteTasks}
         posteHolders={posteHolders}
+        posteKeysStatus={posteKeysStatus}
+        unlockedPoste={unlockedPoste}
+        lockedToPoste={lockedToPoste}
+        onLockActivePoste={handleLockActivePoste}
+        onLogout={handleLogoutWithLockReset}
         activeYear={activeYear}
         onSelectYear={handleSelectYear}
       />
@@ -194,7 +296,7 @@ const AppShell: React.FC = () => {
           onUpdatePosteHolder={handleUpdatePosteHolder}
           activePosteTasks={posteTasks[activePoste] || []}
           activeYear={activeYear}
-          onLogout={logout}
+          onLogout={handleLogoutWithLockReset}
           onNavigate={(module, subTab) => {
             setActiveModule(module);
             setActiveSubTab(subTab);
@@ -208,45 +310,83 @@ const AppShell: React.FC = () => {
         <main
           key={`${company.id}-${refreshNonce}`}
           className={`flex-1 bg-[#F8F7FF] ${
-            activeModule === 'documents' ? 'overflow-hidden flex flex-col' : 'overflow-y-auto p-6'
+            activeModule === 'documents' && !isActivePosteLocked ? 'overflow-hidden flex flex-col' : 'overflow-y-auto p-6'
           }`}
         >
-          {activeModule === 'workspace' && (
-            <PosteWorkspaceModule
-              activePoste={activePoste}
-              activeYear={activeYear}
-              posteTasks={posteTasks}
+          {!posteKeysLoaded ? (
+            <div className="flex items-center justify-center min-h-[60vh]">
+              <Loader2 className="w-7 h-7 text-[#6B4EFF] animate-spin" />
+            </div>
+          ) : isActivePosteLocked ? (
+            <PosteLockModal
+              mode="overlay"
+              posteId={activePoste}
               posteHolders={posteHolders}
-              onUpdatePosteHolder={handleUpdatePosteHolder}
-              onSelectPoste={handleSelectPoste}
-              onNavigate={(mod, sub) => {
-                setActiveModule(mod);
-                setActiveSubTab(sub);
-              }}
+              posteKeysStatus={posteKeysStatus}
+              onUnlocked={(id) => applyPosteSwitch(id, true)}
+              onPickOtherPoste={(id) => handleSelectPoste(id)}
             />
+          ) : (
+            <>
+              {activeModule === 'workspace' && (
+                <PosteWorkspaceModule
+                  activePoste={activePoste}
+                  activeYear={activeYear}
+                  posteTasks={posteTasks}
+                  posteHolders={posteHolders}
+                  onUpdatePosteHolder={handleUpdatePosteHolder}
+                  onSelectPoste={handleSelectPoste}
+                  onNavigate={(mod, sub) => {
+                    setActiveModule(mod);
+                    setActiveSubTab(sub);
+                  }}
+                />
+              )}
+              {activeModule === 'dashboard' && <DashboardModule onNavigate={(mod) => { setActiveModule(mod); setActiveSubTab(undefined); }} />}
+              {activeModule === 'accounting' && <AccountingModule initialTab={activeSubTab} />}
+              {activeModule === 'treasury' && <TreasuryModule initialTab={activeSubTab} />}
+              {activeModule === 'clients' && <ClientsModule />}
+              {activeModule === 'suppliers' && <SuppliersModule />}
+              {activeModule === 'commandes' && <CommandesModule />}
+              {activeModule === 'invoicing' && <InvoicingModule />}
+              {activeModule === 'reports' && <ReportsModule initialTab={activeSubTab} />}
+              {activeModule === 'financial-analysis' && <FinancialAnalysisModule />}
+              {activeModule === 'fiscalite' && <FiscaliteModule initialTab={activeSubTab} />}
+              {activeModule === 'immobilisations' && <ImmobilisationsModule />}
+              {activeModule === 'stocks' && <StocksModule />}
+              {activeModule === 'paie' && <PaieModule />}
+              {activeModule === 'budget' && <BudgetModule />}
+              {activeModule === 'ai' && <AIModule />}
+              {activeModule === 'business-plan' && <BusinessPlanModule />}
+              {activeModule === 'admin' && <AdminModule />}
+              {activeModule === 'auth' && (
+                <AuthModule
+                  currentUser={user}
+                  posteHolders={posteHolders}
+                  posteKeysStatus={posteKeysStatus}
+                  onPosteKeyUpdated={handlePosteKeyUpdated}
+                />
+              )}
+              {activeModule === 'audit' && (user.role === 'ADMIN' || user.role === 'COMPTABLE') && <AuditModule />}
+              {activeModule === 'documents' && <DocumentsModule />}
+            </>
           )}
-          {activeModule === 'dashboard' && <DashboardModule onNavigate={(mod) => { setActiveModule(mod); setActiveSubTab(undefined); }} />}
-          {activeModule === 'accounting' && <AccountingModule initialTab={activeSubTab} />}
-          {activeModule === 'treasury' && <TreasuryModule initialTab={activeSubTab} />}
-          {activeModule === 'clients' && <ClientsModule />}
-          {activeModule === 'suppliers' && <SuppliersModule />}
-          {activeModule === 'commandes' && <CommandesModule />}
-          {activeModule === 'invoicing' && <InvoicingModule />}
-          {activeModule === 'reports' && <ReportsModule initialTab={activeSubTab} />}
-          {activeModule === 'financial-analysis' && <FinancialAnalysisModule />}
-          {activeModule === 'fiscalite' && <FiscaliteModule initialTab={activeSubTab} />}
-          {activeModule === 'immobilisations' && <ImmobilisationsModule />}
-          {activeModule === 'stocks' && <StocksModule />}
-          {activeModule === 'paie' && <PaieModule />}
-          {activeModule === 'budget' && <BudgetModule />}
-          {activeModule === 'ai' && <AIModule />}
-          {activeModule === 'business-plan' && <BusinessPlanModule />}
-          {activeModule === 'admin' && <AdminModule />}
-          {activeModule === 'auth' && <AuthModule currentUser={user} />}
-          {activeModule === 'audit' && (user.role === 'ADMIN' || user.role === 'COMPTABLE') && <AuditModule />}
-          {activeModule === 'documents' && <DocumentsModule />}
         </main>
       </div>
+
+      {pendingUnlockPoste && (
+        <PosteLockModal
+          mode="modal"
+          posteId={pendingUnlockPoste}
+          posteHolders={posteHolders}
+          posteKeysStatus={posteKeysStatus}
+          onCancel={() => setPendingUnlockPoste(null)}
+          onUnlocked={(id) => {
+            setPendingUnlockPoste(null);
+            applyPosteSwitch(id, true);
+          }}
+        />
+      )}
 
       <AIAssistantWidget
         currentScreen={`${getWorkPosteConfig(activePoste).aiContextLabel} · Exercice ${activeYear} · ${getModuleTitle(activeModule) || ''}`}

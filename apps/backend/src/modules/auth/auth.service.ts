@@ -24,6 +24,24 @@ import { CreateCompanyDto } from './dto/create-company.dto';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1h
 
+const POSTE_METADATA: Record<string, { label: string; role: 'ADMIN' | 'COMPTABLE' | 'GESTIONNAIRE' }> = {
+  dirigeant: { label: 'Dirigeant', role: 'COMPTABLE' },
+  comptable: { label: 'Comptable', role: 'COMPTABLE' },
+  tresorier: { label: 'Trésorier', role: 'COMPTABLE' },
+  fiscaliste: { label: 'Fiscaliste', role: 'COMPTABLE' },
+  cabinet: { label: 'Cabinet (externe)', role: 'COMPTABLE' },
+  commercial: { label: 'Commercial / Facturation', role: 'GESTIONNAIRE' },
+  stocks: { label: 'Achats & Stocks', role: 'GESTIONNAIRE' },
+  rh: { label: 'Responsable Paie / RH', role: 'GESTIONNAIRE' },
+  controleur: { label: 'Contrôleur de Gestion', role: 'COMPTABLE' },
+  admin: { label: 'Administrateur', role: 'ADMIN' },
+};
+
+function computePosteKeyDigest(rawKey: string): string {
+  const secret = process.env.JWT_SECRET || 'financepro_jwt_secret_key_2026';
+  return crypto.createHmac('sha256', secret).update(rawKey.trim()).digest('hex');
+}
+
 function hashToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
@@ -109,6 +127,110 @@ export class AuthService {
     return this.issueSession(user, company);
   }
 
+  async loginWithPosteKey(securityKey: string, requestedPosteId?: string) {
+    const trimmed = (securityKey || '').trim();
+    if (trimmed.length < 4) {
+      throw new UnauthorizedException('Clé de sécurité de poste invalide');
+    }
+
+    const digest = computePosteKeyDigest(trimmed);
+    const allCompanies = await this.companies
+      .createQueryBuilder('company')
+      .addSelect('company.posteSecurityKeys')
+      .getMany();
+
+    let matchedCompany: CompanyEntity | null = null;
+    let matchedPosteId: string | null = null;
+
+    // 1. Recherche rapide par digest HMAC, toujours confirmée par bcrypt.compare
+    for (const company of allCompanies) {
+      const keys = company.posteSecurityKeys || {};
+      for (const [posteId, entry] of Object.entries(keys)) {
+        if (requestedPosteId && posteId !== requestedPosteId) continue;
+        if (!entry?.hash) continue;
+        if (entry.keyDigest === digest) {
+          const ok = await bcrypt.compare(trimmed, entry.hash);
+          if (ok) {
+            matchedCompany = company;
+            matchedPosteId = posteId;
+            break;
+          }
+        }
+      }
+      if (matchedCompany) break;
+    }
+
+    // 2. Fallback bcrypt pour d'éventuelles clés créées avant l'ajout de keyDigest
+    if (!matchedCompany) {
+      for (const company of allCompanies) {
+        const keys = company.posteSecurityKeys || {};
+        for (const [posteId, entry] of Object.entries(keys)) {
+          if (requestedPosteId && posteId !== requestedPosteId) continue;
+          if (!entry?.hash || entry.keyDigest) continue;
+          const ok = await bcrypt.compare(trimmed, entry.hash);
+          if (ok) {
+            matchedCompany = company;
+            matchedPosteId = posteId;
+            break;
+          }
+        }
+        if (matchedCompany) break;
+      }
+    }
+
+    if (!matchedCompany || !matchedPosteId) {
+      throw new UnauthorizedException('Clé de sécurité incorrecte ou non reconnue');
+    }
+
+    // Retrouver un compte d'ancrage dans l'entreprise pour la traçabilité d'audit
+    const membership = await this.userCompanies.findOne({
+      where: { companyId: matchedCompany.id },
+      order: { createdAt: 'ASC' },
+    });
+    const anchorUser =
+      (membership ? await this.users.findOne({ where: { id: membership.userId } }) : null) ||
+      (await this.users.findOne({ where: { companyId: matchedCompany.id }, order: { createdAt: 'ASC' } }));
+
+    if (!anchorUser) {
+      throw new UnauthorizedException("Aucun compte associé à cette entreprise");
+    }
+
+    const meta = POSTE_METADATA[matchedPosteId] || { label: matchedPosteId, role: 'COMPTABLE' as const };
+    const accessToken = await this.jwtService.signAsync({
+      sub: anchorUser.id,
+      email: anchorUser.email,
+      role: meta.role,
+      companyId: matchedCompany.id,
+      posteScope: matchedPosteId,
+    });
+
+    await this.auditLogService.log({
+      companyId: matchedCompany.id,
+      userId: anchorUser.id,
+      action: 'POSTE_KEY_LOGIN',
+      entityType: 'Company',
+      entityId: matchedCompany.id,
+      metadata: { posteId: matchedPosteId, role: meta.role },
+    });
+
+    const { posteSecurityKeys: _omitKeys, ...safeCompany } = matchedCompany as any;
+
+    return {
+      accessToken,
+      posteId: matchedPosteId,
+      user: {
+        id: anchorUser.id,
+        email: anchorUser.email,
+        name: `Poste ${meta.label}`,
+        role: meta.role,
+        companyId: matchedCompany.id,
+        posteScope: matchedPosteId,
+      },
+      company: safeCompany as CompanyEntity,
+      companies: [safeCompany as CompanyEntity],
+    };
+  }
+
   async register(dto: RegisterDto) {
     const existing = await this.users.findOne({ where: { email: dto.email.toLowerCase() } });
     if (existing) {
@@ -155,11 +277,32 @@ export class AuthService {
     return this.issueSession(user, company);
   }
 
-  async getProfile(userId: string) {
+  async getProfile(userId: string, scope?: { posteScope?: string; role?: string; companyId?: string }) {
     const user = await this.users.findOne({ where: { id: userId } });
     if (!user) {
       throw new UnauthorizedException('Utilisateur introuvable');
     }
+
+    if (scope?.posteScope) {
+      const scopedCompanyId = scope.companyId || user.companyId;
+      const scopedCompany = scopedCompanyId
+        ? await this.companies.findOne({ where: { id: scopedCompanyId } })
+        : null;
+      const meta = POSTE_METADATA[scope.posteScope] || { label: scope.posteScope, role: 'COMPTABLE' as const };
+      return {
+        user: {
+          id: user.id,
+          email: user.email,
+          name: `Poste ${meta.label}`,
+          role: (scope.role || meta.role) as any,
+          companyId: scopedCompanyId,
+          posteScope: scope.posteScope,
+        },
+        company: scopedCompany,
+        companies: scopedCompany ? [scopedCompany] : [],
+      };
+    }
+
     const companies = await this.getUserCompanies(user);
     const company =
       (user.companyId ? companies.find((c) => c.id === user.companyId) : null) ||

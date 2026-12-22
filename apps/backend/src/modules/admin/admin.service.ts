@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
@@ -11,6 +11,25 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { InviteUserDto } from './dto/invite-user.dto';
 import { AuditLogService } from '../../common/services/audit-log.service';
 import { EmailService } from '../../common/services/email.service';
+
+const VALID_POSTE_IDS = new Set([
+  'dirigeant',
+  'comptable',
+  'tresorier',
+  'fiscaliste',
+  'cabinet',
+  'commercial',
+  'stocks',
+  'rh',
+  'controleur',
+  'admin',
+]);
+
+export interface PosteKeyStatus {
+  posteId: string;
+  isProtected: boolean;
+  updatedAt?: string;
+}
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
 
@@ -165,5 +184,163 @@ export class AdminService {
     });
 
     return { message: `Invitation envoyée à ${dto.email}` };
+  }
+
+  private assertValidPosteId(posteId: string): void {
+    if (!VALID_POSTE_IDS.has(posteId)) {
+      throw new BadRequestException(`Poste inconnu : ${posteId}`);
+    }
+  }
+
+  private async loadCompanyWithPosteKeys(companyId: string): Promise<CompanyEntity> {
+    const company = await this.companyRepo
+      .createQueryBuilder('company')
+      .addSelect('company.posteSecurityKeys')
+      .where('company.id = :companyId', { companyId })
+      .getOne();
+    if (!company) {
+      throw new NotFoundException('Entreprise introuvable');
+    }
+    return company;
+  }
+
+  async getPosteKeysStatus(companyId: string): Promise<Record<string, PosteKeyStatus>> {
+    const company = await this.loadCompanyWithPosteKeys(companyId);
+    const keys = company.posteSecurityKeys || {};
+    const statusMap: Record<string, PosteKeyStatus> = {};
+    for (const posteId of VALID_POSTE_IDS) {
+      const entry = keys[posteId];
+      statusMap[posteId] = {
+        posteId,
+        isProtected: Boolean(entry?.hash),
+        updatedAt: entry?.updatedAt,
+      };
+    }
+    return statusMap;
+  }
+
+  private computePosteKeyDigest(rawKey: string): string {
+    const secret = process.env.JWT_SECRET || 'financepro_jwt_secret_key_2026';
+    return crypto.createHmac('sha256', secret).update(rawKey.trim()).digest('hex');
+  }
+
+  async setPosteKey(
+    companyId: string,
+    actorUserId: string,
+    posteId: string,
+    rawKey: string,
+  ): Promise<PosteKeyStatus> {
+    this.assertValidPosteId(posteId);
+    const trimmed = (rawKey || '').trim();
+    if (trimmed.length < 4) {
+      throw new BadRequestException('La clé de sécurité doit contenir au moins 4 caractères.');
+    }
+
+    const keyDigest = this.computePosteKeyDigest(trimmed);
+
+    // Garantir l'unicité de la clé afin que la connexion directe par clé sur /login
+    // identifie sans ambiguïté l'entreprise et le poste correspondants.
+    const allCompanies = await this.companyRepo
+      .createQueryBuilder('company')
+      .addSelect('company.posteSecurityKeys')
+      .getMany();
+    for (const c of allCompanies) {
+      const entries = c.posteSecurityKeys || {};
+      for (const [existingPosteId, entry] of Object.entries(entries)) {
+        if (c.id === companyId && existingPosteId === posteId) continue;
+        if (!entry?.hash) continue;
+        if (entry.keyDigest && entry.keyDigest === keyDigest) {
+          throw new ConflictException(
+            'Cette clé de sécurité est déjà attribuée à un autre poste. Choisissez-en une autre ou cliquez sur Générer.',
+          );
+        }
+      }
+    }
+
+    const company = await this.loadCompanyWithPosteKeys(companyId);
+    const hash = await bcrypt.hash(trimmed, 10);
+    const updatedAt = new Date().toISOString();
+    const nextKeys = {
+      ...(company.posteSecurityKeys || {}),
+      [posteId]: { hash, keyDigest, updatedAt, updatedBy: actorUserId },
+    };
+
+    company.posteSecurityKeys = nextKeys;
+    await this.companyRepo.save(company);
+
+    await this.auditLogService.log({
+      companyId,
+      userId: actorUserId,
+      action: 'POSTE_KEY_SET',
+      entityType: 'Company',
+      entityId: companyId,
+      metadata: { posteId },
+    });
+
+    return { posteId, isProtected: true, updatedAt };
+  }
+
+  async removePosteKey(
+    companyId: string,
+    actorUserId: string,
+    posteId: string,
+  ): Promise<PosteKeyStatus> {
+    this.assertValidPosteId(posteId);
+    const company = await this.loadCompanyWithPosteKeys(companyId);
+    const nextKeys = { ...(company.posteSecurityKeys || {}) };
+    delete nextKeys[posteId];
+
+    company.posteSecurityKeys = nextKeys;
+    await this.companyRepo.save(company);
+
+    await this.auditLogService.log({
+      companyId,
+      userId: actorUserId,
+      action: 'POSTE_KEY_REMOVED',
+      entityType: 'Company',
+      entityId: companyId,
+      metadata: { posteId },
+    });
+
+    return { posteId, isProtected: false };
+  }
+
+  async verifyPosteKey(
+    companyId: string,
+    actorUserId: string,
+    posteId: string,
+    rawKey: string,
+  ): Promise<{ valid: boolean; posteId: string }> {
+    this.assertValidPosteId(posteId);
+    const company = await this.loadCompanyWithPosteKeys(companyId);
+    const entry = company.posteSecurityKeys?.[posteId];
+
+    if (!entry?.hash) {
+      return { valid: true, posteId };
+    }
+
+    const valid = await bcrypt.compare((rawKey || '').trim(), entry.hash);
+    if (!valid) {
+      await this.auditLogService.log({
+        companyId,
+        userId: actorUserId,
+        action: 'POSTE_UNLOCK_FAILED',
+        entityType: 'Company',
+        entityId: companyId,
+        metadata: { posteId },
+      });
+      throw new UnauthorizedException('Clé de sécurité incorrecte pour ce poste.');
+    }
+
+    await this.auditLogService.log({
+      companyId,
+      userId: actorUserId,
+      action: 'POSTE_UNLOCKED',
+      entityType: 'Company',
+      entityId: companyId,
+      metadata: { posteId },
+    });
+
+    return { valid: true, posteId };
   }
 }

@@ -22,6 +22,33 @@ export interface WorkPosteTask {
   subTab?: any;
 }
 
+export type SidebarItemKey =
+  | 'workspace'
+  | 'dashboard'
+  | 'financial-analysis'
+  | 'budget'
+  | 'business-plan'
+  | 'accounting'
+  | 'treasury-accounts'
+  | 'treasury-reconciliation'
+  | 'treasury-forecast'
+  | 'fiscalite-declarations'
+  | 'fiscalite-tva'
+  | 'fiscalite-calendar'
+  | 'clients'
+  | 'suppliers'
+  | 'commandes'
+  | 'invoicing'
+  | 'stocks'
+  | 'immobilisations'
+  | 'paie'
+  | 'documents'
+  | 'ai'
+  | 'audit'
+  | 'admin-settings'
+  | 'auth-users'
+  | 'auth-security';
+
 export interface WorkPosteConfig {
   id: WorkPosteId;
   code: string;
@@ -31,6 +58,7 @@ export interface WorkPosteConfig {
   defaultSubTab?: any;
   aiContextLabel: string;
   categoryOrder: string[];
+  menuItemKeys: SidebarItemKey[];
   accentBg: string;
   accentText: string;
 }
@@ -43,7 +71,17 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     shortDesc: 'Pilotage exécutif, KPIs, marges & décisions stratégiques',
     defaultModule: 'dashboard',
     aiContextLabel: 'Poste Dirigeant (CEO / DG)',
-    categoryOrder: ['PILOTAGE', 'INTELLIGENCE', 'TRÉSORERIE', 'GESTION', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'CONFORMITÉ'],
+    categoryOrder: ['PILOTAGE', 'TRÉSORERIE', 'INTELLIGENCE', 'CONFORMITÉ'],
+    menuItemKeys: [
+      'workspace',
+      'dashboard',
+      'financial-analysis',
+      'budget',
+      'business-plan',
+      'treasury-forecast',
+      'ai',
+      'audit',
+    ],
     accentBg: 'bg-indigo-500/20',
     accentText: 'text-indigo-200',
   },
@@ -55,7 +93,17 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     defaultModule: 'accounting',
     defaultSubTab: 'dashboard',
     aiContextLabel: 'Poste Comptable SYSCOHADA',
-    categoryOrder: ['COMPTABILITÉ', 'GESTION', 'DOCUMENTS', 'TRÉSORERIE', 'FISCALITÉ', 'PILOTAGE', 'INTELLIGENCE', 'CONFORMITÉ'],
+    categoryOrder: ['COMPTABILITÉ', 'GESTION', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'accounting',
+      'clients',
+      'suppliers',
+      'invoicing',
+      'immobilisations',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-blue-500/20',
     accentText: 'text-blue-200',
   },
@@ -67,7 +115,17 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     defaultModule: 'treasury',
     defaultSubTab: 2,
     aiContextLabel: 'Poste Trésorier & Cash Management',
-    categoryOrder: ['TRÉSORERIE', 'GESTION', 'PILOTAGE', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'INTELLIGENCE', 'CONFORMITÉ'],
+    categoryOrder: ['TRÉSORERIE', 'GESTION', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'treasury-accounts',
+      'treasury-reconciliation',
+      'treasury-forecast',
+      'clients',
+      'suppliers',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-emerald-500/20',
     accentText: 'text-emerald-200',
   },
@@ -79,7 +137,16 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     defaultModule: 'fiscalite',
     defaultSubTab: 1,
     aiContextLabel: 'Poste Fiscaliste OHADA',
-    categoryOrder: ['FISCALITÉ', 'COMPTABILITÉ', 'CONFORMITÉ', 'DOCUMENTS', 'PILOTAGE', 'TRÉSORERIE', 'GESTION', 'INTELLIGENCE'],
+    categoryOrder: ['FISCALITÉ', 'COMPTABILITÉ', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'fiscalite-declarations',
+      'fiscalite-tva',
+      'fiscalite-calendar',
+      'accounting',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-amber-500/20',
     accentText: 'text-amber-200',
   },
@@ -90,7 +157,18 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     shortDesc: 'Révision comptable, piste d’audit, contrôles & états OHADA',
     defaultModule: 'audit',
     aiContextLabel: 'Poste Cabinet d’Expertise Comptable (Externe)',
-    categoryOrder: ['CONFORMITÉ', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'PILOTAGE', 'TRÉSORERIE', 'GESTION', 'INTELLIGENCE'],
+    categoryOrder: ['CONFORMITÉ', 'COMPTABILITÉ', 'FISCALITÉ', 'PILOTAGE', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'audit',
+      'accounting',
+      'fiscalite-declarations',
+      'fiscalite-tva',
+      'fiscalite-calendar',
+      'financial-analysis',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-violet-500/20',
     accentText: 'text-violet-200',
   },
@@ -101,7 +179,15 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     shortDesc: 'Clients, commandes, bons de livraison, factures & relances',
     defaultModule: 'invoicing',
     aiContextLabel: 'Poste Responsable Commercial & Facturation',
-    categoryOrder: ['GESTION', 'PILOTAGE', 'TRÉSORERIE', 'DOCUMENTS', 'COMPTABILITÉ', 'FISCALITÉ', 'INTELLIGENCE', 'CONFORMITÉ'],
+    categoryOrder: ['GESTION', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'clients',
+      'commandes',
+      'invoicing',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-sky-500/20',
     accentText: 'text-sky-200',
   },
@@ -112,7 +198,16 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     shortDesc: 'Fournisseurs, stocks CUMP, réceptions & immobilisations',
     defaultModule: 'stocks',
     aiContextLabel: 'Poste Responsable Achats, Stocks & Actifs',
-    categoryOrder: ['GESTION', 'COMPTABILITÉ', 'DOCUMENTS', 'TRÉSORERIE', 'PILOTAGE', 'FISCALITÉ', 'INTELLIGENCE', 'CONFORMITÉ'],
+    categoryOrder: ['GESTION', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'suppliers',
+      'commandes',
+      'stocks',
+      'immobilisations',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-teal-500/20',
     accentText: 'text-teal-200',
   },
@@ -123,7 +218,14 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     shortDesc: 'Salariés, bulletins de paie, CNSS/CNPS, IRPP & salaires',
     defaultModule: 'paie',
     aiContextLabel: 'Poste Responsable Paie & Ressources Humaines',
-    categoryOrder: ['GESTION', 'COMPTABILITÉ', 'FISCALITÉ', 'DOCUMENTS', 'TRÉSORERIE', 'PILOTAGE', 'INTELLIGENCE', 'CONFORMITÉ'],
+    categoryOrder: ['GESTION', 'FISCALITÉ', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'paie',
+      'fiscalite-calendar',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-pink-500/20',
     accentText: 'text-pink-200',
   },
@@ -134,7 +236,16 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     shortDesc: 'Budgets prévisionnels, écarts > 20 %, SIG & Business Plan',
     defaultModule: 'budget',
     aiContextLabel: 'Poste Contrôleur de Gestion / DAF',
-    categoryOrder: ['PILOTAGE', 'INTELLIGENCE', 'COMPTABILITÉ', 'TRÉSORERIE', 'GESTION', 'FISCALITÉ', 'CONFORMITÉ', 'DOCUMENTS'],
+    categoryOrder: ['PILOTAGE', 'TRÉSORERIE', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'dashboard',
+      'financial-analysis',
+      'budget',
+      'business-plan',
+      'treasury-forecast',
+      'ai',
+    ],
     accentBg: 'bg-purple-500/20',
     accentText: 'text-purple-200',
   },
@@ -145,7 +256,16 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     shortDesc: 'Paramètres société, utilisateurs RBAC, sécurité & piste d’audit',
     defaultModule: 'admin',
     aiContextLabel: 'Poste Administrateur Système & Conformité',
-    categoryOrder: ['CONFORMITÉ', 'PILOTAGE', 'COMPTABILITÉ', 'DOCUMENTS', 'GESTION', 'TRÉSORERIE', 'FISCALITÉ', 'INTELLIGENCE'],
+    categoryOrder: ['ADMINISTRATION', 'CONFORMITÉ', 'DOCUMENTS', 'INTELLIGENCE'],
+    menuItemKeys: [
+      'workspace',
+      'admin-settings',
+      'auth-users',
+      'auth-security',
+      'audit',
+      'documents',
+      'ai',
+    ],
     accentBg: 'bg-slate-500/20',
     accentText: 'text-slate-200',
   },
@@ -153,6 +273,62 @@ export const WORK_POSTES: WorkPosteConfig[] = [
 
 const STORAGE_KEY = 'melo_work_poste_v1';
 const HOLDERS_STORAGE_PREFIX = 'melo_poste_holders_v1_';
+const UNLOCKED_POSTE_SESSION_PREFIX = 'melo_unlocked_poste_v1_';
+
+export interface PosteKeyStatus {
+  posteId: string;
+  isProtected: boolean;
+  updatedAt?: string;
+}
+
+export type PosteKeysStatusMap = Partial<Record<WorkPosteId, PosteKeyStatus>>;
+
+export function loadUnlockedPosteForSession(companyId?: string, userId?: string): WorkPosteId | null {
+  try {
+    const key = `${UNLOCKED_POSTE_SESSION_PREFIX}${companyId || 'default'}_${userId || 'anon'}`;
+    const saved = sessionStorage.getItem(key) as WorkPosteId | null;
+    if (saved && WORK_POSTES.some((p) => p.id === saved)) {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export function saveUnlockedPosteForSession(
+  companyId: string | undefined,
+  userId: string | undefined,
+  posteId: WorkPosteId | null,
+): void {
+  try {
+    const key = `${UNLOCKED_POSTE_SESSION_PREFIX}${companyId || 'default'}_${userId || 'anon'}`;
+    if (posteId) {
+      sessionStorage.setItem(key, posteId);
+    } else {
+      sessionStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function generateRandomPosteKey(code: string): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  const bytes = new Uint8Array(6);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < bytes.length; i++) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+  } else {
+    for (let i = 0; i < 6; i++) {
+      suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+  }
+  return `${code.toUpperCase()}-${suffix.slice(0, 3)}-${suffix.slice(3)}`;
+}
 
 export type PosteHoldersMap = Record<WorkPosteId, string>;
 
@@ -618,28 +794,38 @@ export async function fetchWorkPosteTasks(company?: {
   // ── 7. Anomalies détectées par le moteur IA / Audit ───────────────────────
   const anomalies = anomaliesRes?.anomalies || [];
   anomalies.slice(0, 4).forEach((a, idx) => {
+    if (a.type === 'BUDGET_VARIANCE') {
+      // Les dépassements budgétaires relèvent du Contrôleur de Gestion et du Dirigeant
+      result.controleur.push({
+        id: `cdg-anom-${idx}`,
+        title: 'Alerte dépassement budgétaire (> +20 %)',
+        detail: a.message,
+        severity: a.severity === 'HIGH' ? 'critical' : 'warning',
+        module: 'budget',
+      });
+      if (a.severity === 'HIGH') {
+        result.dirigeant.push({
+          id: `dir-anom-${idx}`,
+          title: 'Dépassement budgétaire prioritaire',
+          detail: a.message,
+          severity: 'critical',
+          module: 'budget',
+        });
+      }
+      return;
+    }
+
     result.comptable.push({
       id: `cpt-anom-${idx}`,
       title:
         a.type === 'DUPLICATE_INVOICE'
           ? 'Doublon de facture suspecté'
-          : a.type === 'BUDGET_VARIANCE'
-            ? 'Écart budgétaire > 20 %'
-            : 'Plafond client dépassé',
+          : 'Plafond client dépassé',
       detail: a.message,
       severity: a.severity === 'HIGH' ? 'critical' : 'warning',
-      module: 'accounting',
-      subTab: 'controles',
+      module: a.type === 'DUPLICATE_INVOICE' ? 'invoicing' : 'clients',
     });
-    if (a.type === 'BUDGET_VARIANCE') {
-      result.controleur.push({
-        id: `cdg-anom-${idx}`,
-        title: 'Alerte dérive budgétaire IA',
-        detail: a.message,
-        severity: a.severity === 'HIGH' ? 'critical' : 'warning',
-        module: 'budget',
-      });
-    }
+
     if (a.severity === 'HIGH') {
       result.dirigeant.push({
         id: `dir-anom-${idx}`,

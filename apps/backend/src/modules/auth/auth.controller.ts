@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { LoginPosteKeyDto } from './dto/login-poste-key.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -44,6 +45,19 @@ export class AuthController {
     const { accessToken, user, company, companies } = await this.authService.login(body.email, body.password);
     setSessionCookie(res, accessToken);
     return { user, company, companies };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('login-poste-key')
+  @HttpCode(HttpStatus.OK)
+  async loginWithPosteKey(@Body() body: LoginPosteKeyDto, @Res({ passthrough: true }) res: Response) {
+    const { accessToken, user, company, companies, posteId } = await this.authService.loginWithPosteKey(
+      body.securityKey,
+      body.posteId,
+    );
+    setSessionCookie(res, accessToken);
+    return { user, company, companies, posteId };
   }
 
   @Public()
@@ -159,7 +173,11 @@ export class AuthController {
       return { user: null, company: null, companies: [] };
     }
     try {
-      return await this.authService.getProfile(currentUser.userId);
+      return await this.authService.getProfile(currentUser.userId, {
+        posteScope: currentUser.posteScope,
+        role: currentUser.role,
+        companyId: currentUser.companyId,
+      });
     } catch {
       return { user: null, company: null, companies: [] };
     }

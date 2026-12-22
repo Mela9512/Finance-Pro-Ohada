@@ -19,6 +19,7 @@ export const { generateCsrfToken, doubleCsrfProtection } = doubleCsrf({
 
 const CSRF_EXEMPT_PATHS = [
   '/api/auth/login',
+  '/api/auth/login-poste-key',
   '/api/auth/logout',
   '/api/auth/register',
   '/api/auth/forgot-password',

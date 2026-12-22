@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Put, Body, Req } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Req, HttpCode, HttpStatus } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { AdminService } from './admin.service';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -6,6 +7,7 @@ import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { InviteUserDto } from './dto/invite-user.dto';
+import { SetPosteKeyDto, VerifyPosteKeyDto } from './dto/poste-key.dto';
 
 @Controller('admin')
 export class AdminController {
@@ -57,5 +59,38 @@ export class AdminController {
   inviteUser(@CurrentUser() user: AuthenticatedUser, @Body() body: InviteUserDto, @Req() req: Request) {
     const appUrl = process.env.FRONTEND_URL || `${req.protocol}://${req.get('host')}`;
     return this.adminService.inviteUser(user.companyId, user.userId, body, appUrl);
+  }
+
+  // ─── Clés de sécurité par poste de travail ────────────────────────────────
+  @Get('poste-keys')
+  getPosteKeys(@CurrentUser() user: AuthenticatedUser) {
+    return this.adminService.getPosteKeysStatus(user.companyId);
+  }
+
+  @Put('poste-keys/:posteId')
+  @Roles('ADMIN')
+  setPosteKey(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('posteId') posteId: string,
+    @Body() body: SetPosteKeyDto,
+  ) {
+    return this.adminService.setPosteKey(user.companyId, user.userId, posteId, body.securityKey);
+  }
+
+  @Delete('poste-keys/:posteId')
+  @Roles('ADMIN')
+  removePosteKey(@CurrentUser() user: AuthenticatedUser, @Param('posteId') posteId: string) {
+    return this.adminService.removePosteKey(user.companyId, user.userId, posteId);
+  }
+
+  @Post('poste-keys/:posteId/verify')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  verifyPosteKey(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('posteId') posteId: string,
+    @Body() body: VerifyPosteKeyDto,
+  ) {
+    return this.adminService.verifyPosteKey(user.companyId, user.userId, posteId, body.securityKey);
   }
 }

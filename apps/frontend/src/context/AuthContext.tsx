@@ -8,6 +8,7 @@ interface AuthContextValue {
   companies: Company[];
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithPosteKey: (securityKey: string, posteId?: string) => Promise<{ posteId: string }>;
   register: (dto: { name: string; email: string; password: string; companyName: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshCompany: () => Promise<void>;
@@ -52,6 +53,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = useCallback(async (email: string, password: string) => {
     const res = await api.login(email, password);
     applySession(res);
+  }, [applySession]);
+
+  const loginWithPosteKey = useCallback(async (securityKey: string, posteId?: string) => {
+    const res = await api.loginWithPosteKey(securityKey, posteId);
+    applySession(res);
+    return { posteId: res.posteId };
   }, [applySession]);
 
   const register = useCallback(async (dto: { name: string; email: string; password: string; companyName: string }) => {
@@ -99,6 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         companies,
         isLoading,
         login,
+        loginWithPosteKey,
         register,
         logout,
         refreshCompany,

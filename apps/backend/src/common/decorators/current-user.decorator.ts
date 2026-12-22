@@ -5,6 +5,7 @@ export interface AuthenticatedUser {
   email: string;
   role: string;
   companyId: string;
+  posteScope?: string;
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthenticatedUser => {
