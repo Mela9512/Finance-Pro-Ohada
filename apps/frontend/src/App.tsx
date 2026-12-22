@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
@@ -79,11 +79,34 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
   return <>{children}</>;
 };
 
+interface NavHistoryEntry {
+  module: ModuleId;
+  subTab?: any;
+}
+
+function buildAppHistoryUrl(module: ModuleId, subTab?: any): string {
+  const params = new URLSearchParams();
+  params.set('m', module);
+  if (subTab !== undefined && subTab !== null && subTab !== '') {
+    params.set('t', String(subTab));
+  }
+  return `/app?${params.toString()}`;
+}
+
 const AppShell: React.FC = () => {
   const { user, company, isLoading, logout, refreshCompany } = useAuth();
   const [activePoste, setActivePoste] = useState<WorkPosteId>(() => loadSavedWorkPoste());
   const [activeModule, setActiveModule] = useState<ModuleId>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultModule);
   const [activeSubTab, setActiveSubTab] = useState<any>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultSubTab);
+  const [navHistory, setNavHistory] = useState<NavHistoryEntry[]>(() => {
+    const cfg = getWorkPosteConfig(loadSavedWorkPoste());
+    return [{ module: cfg.defaultModule, subTab: cfg.defaultSubTab }];
+  });
+  const [navIndex, setNavIndex] = useState<number>(0);
+  const navHistoryRef = useRef<NavHistoryEntry[]>(navHistory);
+  const navIndexRef = useRef<number>(navIndex);
+  navHistoryRef.current = navHistory;
+  navIndexRef.current = navIndex;
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [posteTasks, setPosteTasks] = useState<WorkPosteTasksMap>(EMPTY_POSTE_TASKS);
   const [posteHolders, setPosteHolders] = useState<PosteHoldersMap>(() =>
@@ -196,6 +219,130 @@ const AppShell: React.FC = () => {
     };
   }, [company?.id, company?.isOnboarded, company?.rccm, company?.nif, company?.currency, company?.isExerciceClosed, activeYear, refreshNonce]);
 
+  const navigateTo = useCallback((module: ModuleId, subTab?: any) => {
+    setActiveModule(module);
+    setActiveSubTab(subTab);
+
+    const history = navHistoryRef.current;
+    const idx = navIndexRef.current;
+    const current = history[idx];
+    if (current && current.module === module && current.subTab === subTab) {
+      return;
+    }
+
+    const nextHistory = [...history.slice(0, idx + 1), { module, subTab }].slice(-50);
+    const nextIdx = nextHistory.length - 1;
+    navHistoryRef.current = nextHistory;
+    navIndexRef.current = nextIdx;
+    setNavHistory(nextHistory);
+    setNavIndex(nextIdx);
+
+    try {
+      window.history.pushState(
+        { meloNav: true, idx: nextIdx, module, subTab },
+        '',
+        buildAppHistoryUrl(module, subTab),
+      );
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  const handleGoBack = useCallback(() => {
+    const history = navHistoryRef.current;
+    const idx = navIndexRef.current;
+    if (idx > 0) {
+      const targetIdx = idx - 1;
+      const target = history[targetIdx];
+      navIndexRef.current = targetIdx;
+      setNavIndex(targetIdx);
+      setActiveModule(target.module);
+      setActiveSubTab(target.subTab);
+      try {
+        window.history.replaceState(
+          { meloNav: true, idx: targetIdx, module: target.module, subTab: target.subTab },
+          '',
+          buildAppHistoryUrl(target.module, target.subTab),
+        );
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (activeModule !== 'workspace') {
+      navigateTo('workspace');
+    }
+  }, [activeModule, navigateTo]);
+
+  const handleGoForward = useCallback(() => {
+    const history = navHistoryRef.current;
+    const idx = navIndexRef.current;
+    if (idx < history.length - 1) {
+      const targetIdx = idx + 1;
+      const target = history[targetIdx];
+      navIndexRef.current = targetIdx;
+      setNavIndex(targetIdx);
+      setActiveModule(target.module);
+      setActiveSubTab(target.subTab);
+      try {
+        window.history.replaceState(
+          { meloNav: true, idx: targetIdx, module: target.module, subTab: target.subTab },
+          '',
+          buildAppHistoryUrl(target.module, target.subTab),
+        );
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  // Synchronise le bouton Retour/Suivant du navigateur (et le geste retour sur tablette)
+  useEffect(() => {
+    const current = navHistoryRef.current[navIndexRef.current];
+    if (current) {
+      try {
+        window.history.replaceState(
+          { meloNav: true, idx: navIndexRef.current, module: current.module, subTab: current.subTab },
+          '',
+          buildAppHistoryUrl(current.module, current.subTab),
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    const handlePopState = (e: PopStateEvent) => {
+      const state = e.state;
+      if (state && state.meloNav && state.module) {
+        const nextIdx =
+          typeof state.idx === 'number' && state.idx >= 0 && state.idx < navHistoryRef.current.length
+            ? state.idx
+            : navIndexRef.current;
+        navIndexRef.current = nextIdx;
+        setNavIndex(nextIdx);
+        setActiveModule(state.module as ModuleId);
+        setActiveSubTab(state.subTab);
+      }
+    };
+
+    const handleKeyNav = (e: KeyboardEvent) => {
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleGoBack();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleGoForward();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyNav);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyNav);
+    };
+  }, [handleGoBack, handleGoForward]);
+
   const applyPosteSwitch = (posteId: WorkPosteId, unlockedByKey: boolean) => {
     const cfg = getWorkPosteConfig(posteId);
     setActivePoste(posteId);
@@ -210,8 +357,7 @@ const AppShell: React.FC = () => {
     }
     // Ouvre directement le module métier principal du poste sélectionné
     // (l'écran dédié « Ma Journée » reste accessible dans le menu de chaque poste)
-    setActiveModule(cfg.defaultModule);
-    setActiveSubTab(cfg.defaultSubTab);
+    navigateTo(cfg.defaultModule, cfg.defaultSubTab);
   };
 
   const handleSelectPoste = (posteId: WorkPosteId) => {
@@ -259,6 +405,15 @@ const AppShell: React.FC = () => {
     }
   };
 
+  const canGoBack = navIndex > 0 || activeModule !== 'workspace';
+  const canGoForward = navIndex < navHistory.length - 1;
+  const backTargetLabel =
+    navIndex > 0
+      ? getModuleTitle(navHistory[navIndex - 1].module)
+      : 'Ma Journée';
+  const forwardTargetLabel =
+    canGoForward ? getModuleTitle(navHistory[navIndex + 1].module) : undefined;
+
   if (isLoading) return <FullScreenLoader />;
   if (!user || !company) return <Navigate to="/login" replace />;
   if (!company.isOnboarded) return <OnboardingWizard key={company.id} />;
@@ -268,10 +423,7 @@ const AppShell: React.FC = () => {
       <Sidebar
         activeModule={activeModule}
         activeSubTab={activeSubTab}
-        onSelectModule={(module, subTab) => {
-          setActiveModule(module);
-          setActiveSubTab(subTab);
-        }}
+        onSelectModule={(module, subTab) => navigateTo(module, subTab)}
         userRole={user.role}
         activePoste={activePoste}
         onSelectPoste={handleSelectPoste}
@@ -297,11 +449,14 @@ const AppShell: React.FC = () => {
           activePosteTasks={posteTasks[activePoste] || []}
           activeYear={activeYear}
           hidePosteBadge={activeModule === 'workspace'}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          backTargetLabel={backTargetLabel}
+          forwardTargetLabel={forwardTargetLabel}
+          onGoBack={handleGoBack}
+          onGoForward={handleGoForward}
           onLogout={handleLogoutWithLockReset}
-          onNavigate={(module, subTab) => {
-            setActiveModule(module);
-            setActiveSubTab(subTab);
-          }}
+          onNavigate={(module, subTab) => navigateTo(module, subTab)}
           onRefresh={async () => {
             await refreshCompany();
             setRefreshNonce((n) => n + 1);
@@ -337,14 +492,11 @@ const AppShell: React.FC = () => {
                   posteHolders={posteHolders}
                   onUpdatePosteHolder={handleUpdatePosteHolder}
                   onSelectPoste={handleSelectPoste}
-                  onNavigate={(mod, sub) => {
-                    setActiveModule(mod);
-                    setActiveSubTab(sub);
-                  }}
+                  onNavigate={(mod, sub) => navigateTo(mod, sub)}
                   onRefreshData={() => setRefreshNonce((n) => n + 1)}
                 />
               )}
-              {activeModule === 'dashboard' && <DashboardModule onNavigate={(mod) => { setActiveModule(mod); setActiveSubTab(undefined); }} />}
+              {activeModule === 'dashboard' && <DashboardModule onNavigate={(mod) => navigateTo(mod)} />}
               {activeModule === 'accounting' && <AccountingModule initialTab={activeSubTab} />}
               {activeModule === 'treasury' && <TreasuryModule initialTab={activeSubTab} />}
               {activeModule === 'clients' && <ClientsModule />}

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   Bell, Search, LogOut, Filter, RefreshCw, ChevronDown,
-  X, CheckCheck, AlertTriangle, AlertCircle, Info, ArrowRight,
+  X, CheckCheck, AlertTriangle, AlertCircle, Info, ArrowLeft, ArrowRight,
   Building2, ShieldCheck, Settings, Loader2, Pencil, Check,
 } from 'lucide-react';
 import { UserRole } from '@financepro/shared';
@@ -20,6 +20,12 @@ interface NavbarProps {
   activePosteTasks?: WorkPosteTask[];
   activeYear?: string;
   hidePosteBadge?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  backTargetLabel?: string;
+  forwardTargetLabel?: string;
+  onGoBack?: () => void;
+  onGoForward?: () => void;
   onLogout: () => void;
   onNavigate: (module: ModuleId, subTab?: any) => void;
   onRefresh: () => Promise<void> | void;
@@ -158,6 +164,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   activePosteTasks = [],
   activeYear = '2026',
   hidePosteBadge = false,
+  canGoBack = false,
+  canGoForward = false,
+  backTargetLabel,
+  forwardTargetLabel,
+  onGoBack,
+  onGoForward,
   onLogout,
   onNavigate,
   onRefresh,
@@ -615,41 +627,76 @@ export const Navbar: React.FC<NavbarProps> = ({
         boxShadow: '0 1px 8px rgba(107,78,255,0.06)',
       }}
     >
-      {/* Gauche : Titre + fil d'Ariane + badge Poste actif */}
-      <div className="flex flex-col justify-center min-w-0 shrink relative">
-        <div className="flex items-center gap-2 min-w-0">
-          <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
-            {currentModule}
-          </h1>
-          {!hidePosteBadge && (
+      {/* Gauche : Boutons Retour / Suivant + Titre + fil d'Ariane */}
+      <div className="flex items-center gap-2.5 min-w-0 shrink relative">
+        {onGoBack && (
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setPosteTasksOpen((v) => !v);
-                setSearchOpen(false);
-                setFilterOpen(false);
-                setNotifOpen(false);
-                setProfileOpen(false);
-              }}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
-              title={`Voir les tâches à traiter pour le poste ${currentPosteConfig.label}`}
+              onClick={onGoBack}
+              disabled={!canGoBack}
+              title={
+                canGoBack
+                  ? `Retour à : ${backTargetLabel || 'Page précédente'} (Alt+←)`
+                  : 'Aucune page précédente'
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-extrabold border transition-all ${
+                canGoBack
+                  ? 'bg-[#F8FAFF] hover:bg-[#2563EB] text-[#1E1060] hover:text-white border-slate-200 hover:border-[#2563EB] shadow-sm cursor-pointer'
+                  : 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed'
+              }`}
             >
-              <span className="px-1 py-0.2 rounded bg-[#2563EB] text-white text-[9px] font-black tracking-wide">
-                {currentPosteConfig.code}
-              </span>
-              <span>{currentPosteConfig.label}</span>
-              <span className="text-slate-700 font-bold">· {activePosteTasks.length} à traiter</span>
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Retour</span>
             </button>
-          )}
-        </div>
-        <div className="text-[11px] font-semibold truncate text-slate-600">
-          <span style={{ color: '#5B3DF5', fontWeight: 700 }}>{company.name}</span>
-          {' · '}Exercice {activeYear} · SYSCOHADA Révisé
-          {company.currency && (
-            <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-extrabold" style={{ background: '#EDE9FE', color: '#5B3DF5' }}>
-              {company.currency}
-            </span>
-          )}
+            {onGoForward && canGoForward && (
+              <button
+                type="button"
+                onClick={onGoForward}
+                title={`Avancer vers : ${forwardTargetLabel || 'Page suivante'} (Alt+→)`}
+                className="p-2 rounded-xl border border-slate-200 bg-[#F8FAFF] hover:bg-[#2563EB] text-[#1E1060] hover:text-white hover:border-[#2563EB] shadow-sm transition-all"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-col justify-center min-w-0 shrink">
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
+              {currentModule}
+            </h1>
+            {!hidePosteBadge && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPosteTasksOpen((v) => !v);
+                  setSearchOpen(false);
+                  setFilterOpen(false);
+                  setNotifOpen(false);
+                  setProfileOpen(false);
+                }}
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
+                title={`Voir les tâches à traiter pour le poste ${currentPosteConfig.label}`}
+              >
+                <span className="px-1 py-0.2 rounded bg-[#2563EB] text-white text-[9px] font-black tracking-wide">
+                  {currentPosteConfig.code}
+                </span>
+                <span>{currentPosteConfig.label}</span>
+                <span className="text-slate-700 font-bold">· {activePosteTasks.length} à traiter</span>
+              </button>
+            )}
+          </div>
+          <div className="text-[11px] font-semibold truncate text-slate-600">
+            <span style={{ color: '#5B3DF5', fontWeight: 700 }}>{company.name}</span>
+            {' · '}Exercice {activeYear} · SYSCOHADA Révisé
+            {company.currency && (
+              <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-extrabold" style={{ background: '#EDE9FE', color: '#5B3DF5' }}>
+                {company.currency}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Popover tâches « à traiter » du poste actif */}
