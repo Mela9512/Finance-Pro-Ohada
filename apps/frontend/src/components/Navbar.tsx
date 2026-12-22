@@ -19,6 +19,7 @@ interface NavbarProps {
   onUpdatePosteHolder?: (poste: WorkPosteId, name: string) => void;
   activePosteTasks?: WorkPosteTask[];
   activeYear?: string;
+  hidePosteBadge?: boolean;
   onLogout: () => void;
   onNavigate: (module: ModuleId, subTab?: any) => void;
   onRefresh: () => Promise<void> | void;
@@ -156,6 +157,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onUpdatePosteHolder,
   activePosteTasks = [],
   activeYear = '2026',
+  hidePosteBadge = false,
   onLogout,
   onNavigate,
   onRefresh,
@@ -619,30 +621,32 @@ export const Navbar: React.FC<NavbarProps> = ({
           <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
             {currentModule}
           </h1>
-          <button
-            type="button"
-            onClick={() => {
-              setPosteTasksOpen((v) => !v);
-              setSearchOpen(false);
-              setFilterOpen(false);
-              setNotifOpen(false);
-              setProfileOpen(false);
-            }}
-            className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
-            title={`Voir les tâches à traiter pour le poste ${currentPosteConfig.label}`}
-          >
-            <span className="px-1 py-0.2 rounded bg-[#2563EB] text-white text-[9px] font-black tracking-wide">
-              {currentPosteConfig.code}
-            </span>
-            <span>{currentPosteConfig.label}</span>
-            <span className="text-slate-500 font-bold">· {activePosteTasks.length} à traiter</span>
-          </button>
+          {!hidePosteBadge && (
+            <button
+              type="button"
+              onClick={() => {
+                setPosteTasksOpen((v) => !v);
+                setSearchOpen(false);
+                setFilterOpen(false);
+                setNotifOpen(false);
+                setProfileOpen(false);
+              }}
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
+              title={`Voir les tâches à traiter pour le poste ${currentPosteConfig.label}`}
+            >
+              <span className="px-1 py-0.2 rounded bg-[#2563EB] text-white text-[9px] font-black tracking-wide">
+                {currentPosteConfig.code}
+              </span>
+              <span>{currentPosteConfig.label}</span>
+              <span className="text-slate-700 font-bold">· {activePosteTasks.length} à traiter</span>
+            </button>
+          )}
         </div>
-        <div className="text-[11px] font-medium truncate" style={{ color: '#9CA3AF' }}>
-          <span style={{ color: '#6B4EFF', fontWeight: 600 }}>{company.name}</span>
-          {' · '}Exercice {activeYear} · Norme SYSCOHADA Révisé
+        <div className="text-[11px] font-semibold truncate text-slate-600">
+          <span style={{ color: '#5B3DF5', fontWeight: 700 }}>{company.name}</span>
+          {' · '}Exercice {activeYear} · SYSCOHADA Révisé
           {company.currency && (
-            <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: '#F3F0FF', color: '#6B4EFF' }}>
+            <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-extrabold" style={{ background: '#EDE9FE', color: '#5B3DF5' }}>
               {company.currency}
             </span>
           )}
@@ -763,7 +767,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ? 'Rechercher un module, tiers, facture, écriture…'
                 : `Rechercher dans ${FILTER_LABELS.find((f) => f.key === searchFilter)?.label}…`
             }
-            className="w-full pl-10 pr-16 py-2 text-xs rounded-xl border focus:outline-none transition-all"
+            className="w-full pl-10 pr-16 py-2 text-xs rounded-xl border focus:outline-none transition-all placeholder:text-slate-500 font-medium"
             style={{
               background: '#F8F7FF',
               border: searchOpen ? '1.5px solid #6B4EFF' : '1.5px solid #EDE9FE',
@@ -1119,11 +1123,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="text-xs font-extrabold leading-tight truncate text-slate-900">
                 {displayedHolderName}
               </div>
-              <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+              <div className="text-[11px] font-semibold text-slate-600 truncate mt-0.5">
                 {currentPosteConfig.label}
               </div>
             </div>
-            <ChevronDown className="w-3.5 h-3.5 hidden sm:block" style={{ color: '#9CA3AF' }} />
+            <ChevronDown className="w-3.5 h-3.5 hidden sm:block text-slate-500" />
           </button>
 
           {profileOpen && (

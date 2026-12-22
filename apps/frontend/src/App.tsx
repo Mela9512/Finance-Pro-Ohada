@@ -235,7 +235,7 @@ const AppShell: React.FC = () => {
 
   const getModuleTitle = (id: ModuleId) => {
     switch (id) {
-      case 'workspace': return `Ma Journée — ${getWorkPosteConfig(activePoste).label}`;
+      case 'workspace': return 'Ma Journée';
       case 'dashboard': return 'Tableau de bord financier & KPIs';
       case 'accounting': return 'Comptabilité générale SYSCOHADA';
       case 'treasury': return 'Trésorerie, Banques & Caisses';
@@ -296,6 +296,7 @@ const AppShell: React.FC = () => {
           onUpdatePosteHolder={handleUpdatePosteHolder}
           activePosteTasks={posteTasks[activePoste] || []}
           activeYear={activeYear}
+          hidePosteBadge={activeModule === 'workspace'}
           onLogout={handleLogoutWithLockReset}
           onNavigate={(module, subTab) => {
             setActiveModule(module);
@@ -340,6 +341,7 @@ const AppShell: React.FC = () => {
                     setActiveModule(mod);
                     setActiveSubTab(sub);
                   }}
+                  onRefreshData={() => setRefreshNonce((n) => n + 1)}
                 />
               )}
               {activeModule === 'dashboard' && <DashboardModule onNavigate={(mod) => { setActiveModule(mod); setActiveSubTab(undefined); }} />}
@@ -388,9 +390,11 @@ const AppShell: React.FC = () => {
         />
       )}
 
-      <AIAssistantWidget
-        currentScreen={`${getWorkPosteConfig(activePoste).aiContextLabel} · Exercice ${activeYear} · ${getModuleTitle(activeModule) || ''}`}
-      />
+      {activeModule !== 'workspace' && (
+        <AIAssistantWidget
+          currentScreen={`${getWorkPosteConfig(activePoste).aiContextLabel} · Exercice ${activeYear} · ${getModuleTitle(activeModule) || ''}`}
+        />
+      )}
     </div>
   );
 };

@@ -668,11 +668,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div key={cat.label} className="space-y-1">
               {!isCollapsed && (
                 <div className="flex items-center justify-between px-3 mb-1">
-                  <span className={`text-[9px] font-extrabold tracking-widest ${catIdx === 0 ? 'text-blue-400' : 'text-slate-500'}`}>
+                  <span className={`text-[10px] font-extrabold tracking-widest ${catIdx === 0 ? 'text-blue-300' : 'text-slate-300/80'}`}>
                     {cat.label}
                   </span>
                   {catIdx === 0 && (
-                    <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-400/20">
+                    <span className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-200 border border-blue-400/30">
                       {currentPosteConfig.code}
                     </span>
                   )}
@@ -698,11 +698,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           onSelectModule(item.id, 'dashboard');
                         }}
                         className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all group relative ${
-                          isSelectedModule ? 'bg-violet-600/25 text-white' : 'text-slate-400 hover:text-white hover:bg-white/5'
+                          isSelectedModule ? 'bg-violet-600/25 text-white' : 'text-slate-300 hover:text-white hover:bg-white/10'
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <Icon className={`w-4 h-4 shrink-0 ${isSelectedModule ? 'text-violet-400' : 'text-slate-500'}`} />
+                          <Icon className={`w-4 h-4 shrink-0 ${isSelectedModule ? 'text-violet-300' : 'text-slate-400'}`} />
                           {!isCollapsed && <span className="truncate">{item.label}</span>}
                         </div>
                         {!isCollapsed && (
@@ -755,7 +755,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           : 'bg-white/[0.04] text-slate-200 hover:text-white hover:bg-white/10 font-bold'
                         : isActive
                           ? 'bg-violet-600/35 text-white font-bold shadow-[inset_0_0_0_1.5px_rgba(139,92,246,0.3)]'
-                          : 'text-slate-400 hover:text-white hover:bg-white/5'
+                          : 'text-slate-300 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -766,8 +766,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               ? 'text-blue-300'
                               : 'text-blue-400'
                             : isActive
-                              ? 'text-violet-400'
-                              : 'text-slate-500'
+                              ? 'text-violet-300'
+                              : 'text-slate-400'
                         }`}
                       />
                       {!isCollapsed && <span className="truncate">{item.label}</span>}
