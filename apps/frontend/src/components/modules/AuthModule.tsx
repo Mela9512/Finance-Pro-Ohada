@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck, UserCheck, KeyRound, Lock, Unlock, Wand2, Copy, Check,
   Eye, EyeOff, Trash2, Loader2, AlertCircle, CheckCircle2,
@@ -36,9 +36,78 @@ export const AuthModule: React.FC<AuthModuleProps> = ({
   const [bulkGenerating, setBulkGenerating] = useState(false);
   const [generatedSummary, setGeneratedSummary] = useState<Array<{ code: string; label: string; key: string }>>([]);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, string | null>>({});
+  const [visiblePosteKeys, setVisiblePosteKeys] = useState<Record<string, boolean>>({});
+  const [copiedPosteId, setCopiedPosteId] = useState<string | null>(null);
+  const [copiedAllSaved, setCopiedAllSaved] = useState(false);
+  const [loadingReveal, setLoadingReveal] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const protectedCount = WORK_POSTES.filter((p) => posteKeysStatus[p.id]?.isProtected).length;
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    setLoadingReveal(true);
+    api
+      .getAdminPosteKeysReveal()
+      .then((map) => {
+        if (cancelled) return;
+        const next: Record<string, string | null> = {};
+        for (const [id, entry] of Object.entries(map || {})) {
+          next[id] = entry?.securityKey ?? null;
+        }
+        setRevealedKeys(next);
+      })
+      .catch(() => {
+        // ignore if not allowed
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingReveal(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, protectedCount]);
+
+  const anyVisible = WORK_POSTES.some((p) => visiblePosteKeys[p.id]);
+  const readableKeysCount = WORK_POSTES.filter((p) => Boolean(revealedKeys[p.id])).length;
+
+  const toggleAllVisible = () => {
+    if (anyVisible) {
+      setVisiblePosteKeys({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const p of WORK_POSTES) {
+        if (revealedKeys[p.id]) next[p.id] = true;
+      }
+      setVisiblePosteKeys(next);
+    }
+  };
+
+  const handleCopySavedKey = async (posteId: string, keyVal: string) => {
+    try {
+      await navigator.clipboard.writeText(keyVal);
+      setCopiedPosteId(posteId);
+      setTimeout(() => setCopiedPosteId(null), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyAllSavedKeys = async () => {
+    const lines = WORK_POSTES.filter((p) => Boolean(revealedKeys[p.id])).map(
+      (p) => `${p.code} (${p.label}) : ${revealedKeys[p.id]}`,
+    );
+    if (lines.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedAllSaved(true);
+      setTimeout(() => setCopiedAllSaved(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleGenerateMissingKeys = async () => {
     const missing = WORK_POSTES.filter((p) => !posteKeysStatus[p.id]?.isProtected);
@@ -54,6 +123,7 @@ export const AuthModule: React.FC<AuthModuleProps> = ({
         const key = generateRandomPosteKey(poste.code);
         const status = await api.setPosteKey(poste.id, key);
         onPosteKeyUpdated(poste.id, status);
+        setRevealedKeys((prev) => ({ ...prev, [poste.id]: key }));
         created.push({ code: poste.code, label: poste.label, key });
       }
       setGeneratedSummary(created);
@@ -122,10 +192,12 @@ export const AuthModule: React.FC<AuthModuleProps> = ({
     try {
       const status = await api.setPosteKey(posteId, cleaned);
       onPosteKeyUpdated(posteId, status);
+      setRevealedKeys((prev) => ({ ...prev, [posteId]: cleaned }));
+      setVisiblePosteKeys((prev) => ({ ...prev, [posteId]: true }));
       const label = WORK_POSTES.find((p) => p.id === posteId)?.label || posteId;
       setFeedback({
         type: 'success',
-        text: `Clé de sécurité enregistrée pour le poste « ${label} ». Pensez à la transmettre au responsable concerné.`,
+        text: `Clé de sécurité enregistrée pour le poste « ${label} ». Vous pouvez la consulter et la copier ci-dessous à tout moment.`,
       });
       setEditingPoste(null);
       setDraftKey('');
@@ -145,6 +217,16 @@ export const AuthModule: React.FC<AuthModuleProps> = ({
     try {
       const status = await api.removePosteKey(posteId);
       onPosteKeyUpdated(posteId, status);
+      setRevealedKeys((prev) => {
+        const next = { ...prev };
+        delete next[posteId];
+        return next;
+      });
+      setVisiblePosteKeys((prev) => {
+        const next = { ...prev };
+        delete next[posteId];
+        return next;
+      });
       const label = WORK_POSTES.find((p) => p.id === posteId)?.label || posteId;
       setFeedback({
         type: 'success',
@@ -183,6 +265,26 @@ export const AuthModule: React.FC<AuthModuleProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {isAdmin && readableKeysCount > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={toggleAllVisible}
+                  className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  {anyVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>{anyVisible ? 'Tout masquer' : 'Afficher les clés'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyAllSavedKeys}
+                  className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  {copiedAllSaved ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedAllSaved ? 'Toutes copiées !' : 'Tout copier'}</span>
+                </button>
+              </>
+            )}
             {isAdmin && protectedCount < WORK_POSTES.length && (
               <button
                 type="button"
@@ -344,6 +446,73 @@ export const AuthModule: React.FC<AuthModuleProps> = ({
                     )}
                   </div>
 
+                  {/* Affichage de la clé enregistrée (Administrateur uniquement) */}
+                  {isAdmin && isProtected && !isEditing && (
+                    <div className="mt-3 pt-3 border-t border-emerald-200/70 flex items-center justify-between gap-2 flex-wrap">
+                      {loadingReveal && revealedKeys[poste.id] === undefined ? (
+                        <span className="text-[11px] text-slate-500 inline-flex items-center gap-1.5">
+                          <Loader2 className="w-3 h-3 animate-spin" /> Chargement de la clé…
+                        </span>
+                      ) : revealedKeys[poste.id] ? (
+                        <>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                              Clé :
+                            </span>
+                            <code className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-mono text-xs font-extrabold text-slate-900 select-all">
+                              {visiblePosteKeys[poste.id] ? revealedKeys[poste.id] : '••••••••••••'}
+                            </code>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVisiblePosteKeys((prev) => ({
+                                  ...prev,
+                                  [poste.id]: !prev[poste.id],
+                                }))
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              {visiblePosteKeys[poste.id] ? (
+                                <>
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                  <span>Masquer</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Afficher</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCopySavedKey(poste.id, revealedKeys[poste.id]!)}
+                              className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                            >
+                              {copiedPosteId === poste.id ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span className="text-emerald-700">Copié !</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copier</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-[11px] text-amber-800 font-medium">
+                          Clé enregistrée avant la mise à jour — cliquez sur <strong>Modifier la clé</strong> pour la rendre consultable ici.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {isAdmin && isEditing && (
                     <div className="mt-4 pt-3.5 border-t border-slate-200/80 space-y-3">
                       <div className="flex items-center gap-2">
@@ -389,8 +558,8 @@ export const AuthModule: React.FC<AuthModuleProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[10px] text-slate-500">
-                          La clé est chiffrée en base : copiez-la avant d’enregistrer pour la remettre à l’utilisateur.
+                        <span className="text-[10px] text-slate-600 font-medium">
+                          Chiffrée en base (AES-256-GCM + bcrypt) — consultable et copiable à tout moment par l’administrateur.
                         </span>
                         <div className="flex items-center gap-1.5 ml-auto">
                           <button

@@ -317,8 +317,12 @@ export const api = {
 
   getPosteKeys: () =>
     request<Record<string, { posteId: string; isProtected: boolean; updatedAt?: string }>>('/admin/poste-keys'),
+  getAdminPosteKeysReveal: () =>
+    request<Record<string, { posteId: string; isProtected: boolean; securityKey?: string | null; updatedAt?: string }>>(
+      '/admin/poste-keys/reveal',
+    ),
   setPosteKey: (posteId: string, securityKey: string) =>
-    request<{ posteId: string; isProtected: boolean; updatedAt?: string }>(
+    request<{ posteId: string; isProtected: boolean; securityKey?: string | null; updatedAt?: string }>(
       `/admin/poste-keys/${encodeURIComponent(posteId)}`,
       { method: 'PUT', body: JSON.stringify({ securityKey }) },
     ),

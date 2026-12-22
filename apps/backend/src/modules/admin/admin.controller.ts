@@ -67,6 +67,12 @@ export class AdminController {
     return this.adminService.getPosteKeysStatus(user.companyId);
   }
 
+  @Get('poste-keys/reveal')
+  @Roles('ADMIN')
+  revealPosteKeys(@CurrentUser() user: AuthenticatedUser) {
+    return this.adminService.getPosteKeysReveal(user.companyId);
+  }
+
   @Put('poste-keys/:posteId')
   @Roles('ADMIN')
   setPosteKey(

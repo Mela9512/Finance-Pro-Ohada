@@ -31,6 +31,10 @@ export interface PosteKeyStatus {
   updatedAt?: string;
 }
 
+export interface AdminPosteKeyReveal extends PosteKeyStatus {
+  securityKey?: string | null;
+}
+
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
 
 function hashToken(rawToken: string): string {
@@ -224,12 +228,62 @@ export class AdminService {
     return crypto.createHmac('sha256', secret).update(rawKey.trim()).digest('hex');
   }
 
+  private getEncryptionKey(): Buffer {
+    const secret = process.env.JWT_SECRET || 'financepro_jwt_secret_key_2026';
+    return crypto.createHash('sha256').update(`poste-keys-enc:${secret}`).digest();
+  }
+
+  private encryptPosteKey(rawKey: string): string {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', this.getEncryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(rawKey, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+  }
+
+  private decryptPosteKey(payload?: string): string | null {
+    if (!payload) return null;
+    try {
+      const [ivHex, tagHex, encHex] = payload.split(':');
+      if (!ivHex || !tagHex || !encHex) return null;
+      const decipher = crypto.createDecipheriv(
+        'aes-256-gcm',
+        this.getEncryptionKey(),
+        Buffer.from(ivHex, 'hex'),
+      );
+      decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+      const decrypted = Buffer.concat([
+        decipher.update(Buffer.from(encHex, 'hex')),
+        decipher.final(),
+      ]);
+      return decrypted.toString('utf8');
+    } catch {
+      return null;
+    }
+  }
+
+  async getPosteKeysReveal(companyId: string): Promise<Record<string, AdminPosteKeyReveal>> {
+    const company = await this.loadCompanyWithPosteKeys(companyId);
+    const keys = company.posteSecurityKeys || {};
+    const result: Record<string, AdminPosteKeyReveal> = {};
+    for (const posteId of VALID_POSTE_IDS) {
+      const entry = keys[posteId];
+      result[posteId] = {
+        posteId,
+        isProtected: Boolean(entry?.hash),
+        updatedAt: entry?.updatedAt,
+        securityKey: entry?.hash ? this.decryptPosteKey(entry.encryptedKey) : null,
+      };
+    }
+    return result;
+  }
+
   async setPosteKey(
     companyId: string,
     actorUserId: string,
     posteId: string,
     rawKey: string,
-  ): Promise<PosteKeyStatus> {
+  ): Promise<AdminPosteKeyReveal> {
     this.assertValidPosteId(posteId);
     const trimmed = (rawKey || '').trim();
     if (trimmed.length < 4) {
@@ -259,10 +313,11 @@ export class AdminService {
 
     const company = await this.loadCompanyWithPosteKeys(companyId);
     const hash = await bcrypt.hash(trimmed, 10);
+    const encryptedKey = this.encryptPosteKey(trimmed);
     const updatedAt = new Date().toISOString();
     const nextKeys = {
       ...(company.posteSecurityKeys || {}),
-      [posteId]: { hash, keyDigest, updatedAt, updatedBy: actorUserId },
+      [posteId]: { hash, keyDigest, encryptedKey, updatedAt, updatedBy: actorUserId },
     };
 
     company.posteSecurityKeys = nextKeys;
@@ -277,7 +332,7 @@ export class AdminService {
       metadata: { posteId },
     });
 
-    return { posteId, isProtected: true, updatedAt };
+    return { posteId, isProtected: true, updatedAt, securityKey: trimmed };
   }
 
   async removePosteKey(
