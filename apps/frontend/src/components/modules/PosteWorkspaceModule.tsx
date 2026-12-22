@@ -15,6 +15,8 @@ import {
   WorkPosteId,
   WorkPosteTask,
   WorkPosteTasksMap,
+  PosteDailyStateEntry,
+  PosteDailyStateMap,
   PosteHoldersMap,
   getWorkPosteConfig,
 } from '../../utils/workPostes';
@@ -24,7 +26,9 @@ interface PosteWorkspaceModuleProps {
   activeYear: string;
   posteTasks: WorkPosteTasksMap;
   posteHolders: PosteHoldersMap;
+  posteDailyState?: PosteDailyStateMap;
   onUpdatePosteHolder: (poste: WorkPosteId, name: string) => void;
+  onUpdatePosteDailyState?: (poste: WorkPosteId, state: PosteDailyStateEntry) => void;
   onSelectPoste: (poste: WorkPosteId) => void;
   onNavigate: (module: ModuleId, subTab?: any) => void;
   onRefreshData?: () => void;
@@ -190,7 +194,9 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
   activeYear,
   posteTasks,
   posteHolders,
+  posteDailyState,
   onUpdatePosteHolder,
+  onUpdatePosteDailyState,
   onNavigate,
   onRefreshData,
 }) => {
@@ -232,6 +238,28 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
     setSelectedTaskIds([]);
     setShowDismissed(false);
     setActionBanner(null);
+  }, [activePoste]);
+
+  // Synchronise les tâches traitées et la clôture du jour depuis le serveur (multi-appareils)
+  const serverDailyEntry = posteDailyState?.[activePoste];
+  const serverDailyMatch = serverDailyEntry && serverDailyEntry.date === todayKey ? serverDailyEntry : null;
+
+  useEffect(() => {
+    if (serverDailyMatch) {
+      setDismissedIds(Array.isArray(serverDailyMatch.dismissedIds) ? serverDailyMatch.dismissedIds : []);
+      setDayClosedAt(serverDailyMatch.closedAt || null);
+      try {
+        localStorage.setItem(dismissStorageKey, JSON.stringify(serverDailyMatch.dismissedIds || []));
+        if (serverDailyMatch.closedAt) {
+          localStorage.setItem(closeDayStorageKey, serverDailyMatch.closedAt);
+        } else {
+          localStorage.removeItem(closeDayStorageKey);
+        }
+      } catch {
+        // ignore
+      }
+      return;
+    }
     try {
       const raw = localStorage.getItem(dismissStorageKey);
       const parsed = raw ? JSON.parse(raw) : [];
@@ -241,20 +269,30 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
       setDismissedIds([]);
       setDayClosedAt(null);
     }
-  }, [activePoste, dismissStorageKey, closeDayStorageKey]);
+  }, [activePoste, dismissStorageKey, closeDayStorageKey, serverDailyMatch]);
 
-  const persistDismissed = (next: string[]) => {
+  const persistDailyState = (nextDismissed: string[], nextClosedAt: string | null) => {
     try {
-      localStorage.setItem(dismissStorageKey, JSON.stringify(next));
+      localStorage.setItem(dismissStorageKey, JSON.stringify(nextDismissed));
+      if (nextClosedAt) {
+        localStorage.setItem(closeDayStorageKey, nextClosedAt);
+      } else {
+        localStorage.removeItem(closeDayStorageKey);
+      }
     } catch {
       // ignore
     }
+    onUpdatePosteDailyState?.(activePoste, {
+      date: todayKey,
+      dismissedIds: nextDismissed,
+      closedAt: nextClosedAt,
+    });
   };
 
   const toggleDismissTask = (taskId: string) => {
     setDismissedIds((prev) => {
       const next = prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId];
-      persistDismissed(next);
+      persistDailyState(next, dayClosedAt);
       return next;
     });
   };
@@ -274,7 +312,7 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
         else set.delete(id);
       }
       const next = Array.from(set);
-      persistDismissed(next);
+      persistDailyState(next, dayClosedAt);
       return next;
     });
     setSelectedTaskIds([]);
@@ -283,8 +321,8 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
   const fmt = (v: number) =>
     `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(v || 0))} ${cur}`;
 
-  const loadWorkspaceStats = async () => {
-    setLoading(true);
+  const loadWorkspaceStats = async (silent = false) => {
+    if (!silent) setLoading(true);
     const currentNow = new Date();
     const targetYear = Number(activeYear) || currentNow.getFullYear();
     const currentMonth = currentNow.getMonth() + 1;
@@ -488,6 +526,22 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePoste, activeYear, company?.id, user?.role]);
 
+  // Rafraîchit automatiquement les chiffres « Ma Journée » quand l'utilisateur revient sur l'appareil
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadWorkspaceStats(true);
+      }
+    };
+    window.addEventListener('focus', handleVisibility);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleVisibility);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePoste, activeYear, company?.id, user?.role]);
+
   const handleValidateAllDraftInvoices = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!stats || stats.draftInvoiceIds.length === 0 || validatingAllInvoices) return;
@@ -534,20 +588,12 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
     if (!canCloseDay && !dayClosedAt) return;
     if (dayClosedAt) {
       setDayClosedAt(null);
-      try {
-        localStorage.removeItem(closeDayStorageKey);
-      } catch {
-        // ignore
-      }
+      persistDailyState(dismissedIds, null);
       return;
     }
     const stamp = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     setDayClosedAt(stamp);
-    try {
-      localStorage.setItem(closeDayStorageKey, stamp);
-    } catch {
-      // ignore
-    }
+    persistDailyState(dismissedIds, stamp);
   };
 
   // ── Bandeau « Cap du jour » : 3 indicateurs clés maximum (1 seule ligne) ──

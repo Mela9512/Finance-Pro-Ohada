@@ -79,8 +79,13 @@ export interface Company {
   payrollEmployeeContributions?: PayrollContribution[];
   payrollEmployerContributions?: PayrollContribution[];
 
+  // ─── Synchronisation multi-appareils des postes de travail ────────────────
+  posteHolders?: Record<string, string>;
+  posteDailyState?: Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>;
+
   // ─── Statut ───────────────────────────────────────────────────────────────
   isOnboarded?: boolean;
+  updatedAt?: string;
 }
 
 export interface PayrollTaxBracket {

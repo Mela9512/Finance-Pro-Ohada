@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
@@ -397,5 +397,123 @@ export class AdminService {
     });
 
     return { valid: true, posteId };
+  }
+
+  // ─── Titulaires de postes & état quotidien « Ma Journée » (sync multi-appareils) ──
+
+  async getPosteHolders(companyId: string): Promise<Record<string, string>> {
+    const company = await this.companyRepo.findOne({ where: { id: companyId } });
+    if (!company) {
+      throw new NotFoundException('Entreprise introuvable');
+    }
+    return company.posteHolders || {};
+  }
+
+  async setPosteHolder(
+    companyId: string,
+    actorUserId: string,
+    posteId: string,
+    holderName: string,
+    posteScope?: string,
+  ): Promise<Record<string, string>> {
+    this.assertValidPosteId(posteId);
+    if (posteScope && posteScope !== posteId) {
+      throw new ForbiddenException('Vous ne pouvez modifier que le titulaire de votre propre poste.');
+    }
+    const trimmed = (holderName || '').trim();
+    if (!trimmed) {
+      throw new BadRequestException('Le nom du titulaire ne peut pas être vide.');
+    }
+
+    const company = await this.companyRepo.findOne({ where: { id: companyId } });
+    if (!company) {
+      throw new NotFoundException('Entreprise introuvable');
+    }
+
+    const nextHolders = {
+      ...(company.posteHolders || {}),
+      [posteId]: trimmed,
+    };
+    company.posteHolders = nextHolders;
+    await this.companyRepo.save(company);
+
+    await this.auditLogService.log({
+      companyId,
+      userId: actorUserId,
+      action: 'POSTE_HOLDER_UPDATED',
+      entityType: 'Company',
+      entityId: companyId,
+      metadata: { posteId, holderName: trimmed },
+    });
+
+    return nextHolders;
+  }
+
+  async setPosteDailyState(
+    companyId: string,
+    actorUserId: string,
+    posteId: string,
+    payload: { date: string; dismissedIds: string[]; closedAt?: string | null },
+    posteScope?: string,
+  ): Promise<Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>> {
+    this.assertValidPosteId(posteId);
+    if (posteScope && posteScope !== posteId) {
+      throw new ForbiddenException('Vous ne pouvez modifier que l’état quotidien de votre propre poste.');
+    }
+
+    const company = await this.companyRepo.findOne({ where: { id: companyId } });
+    if (!company) {
+      throw new NotFoundException('Entreprise introuvable');
+    }
+
+    const cleanIds = Array.from(
+      new Set(
+        (Array.isArray(payload.dismissedIds) ? payload.dismissedIds : [])
+          .map((id) => String(id || '').trim())
+          .filter(Boolean),
+      ),
+    ).slice(0, 200);
+
+    const nextDailyState = {
+      ...(company.posteDailyState || {}),
+      [posteId]: {
+        date: payload.date,
+        dismissedIds: cleanIds,
+        closedAt: payload.closedAt || null,
+      },
+    };
+    company.posteDailyState = nextDailyState;
+    await this.companyRepo.save(company);
+
+    return nextDailyState;
+  }
+
+  async getWorkspaceSync(companyId: string): Promise<{
+    companyUpdatedAt: string;
+    company: CompanyEntity;
+    posteHolders: Record<string, string>;
+    posteDailyState: Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>;
+    posteKeys: Record<string, PosteKeyStatus>;
+  }> {
+    const company = await this.loadCompanyWithPosteKeys(companyId);
+    const keys = company.posteSecurityKeys || {};
+    const posteKeys: Record<string, PosteKeyStatus> = {};
+    for (const posteId of VALID_POSTE_IDS) {
+      const entry = keys[posteId];
+      posteKeys[posteId] = {
+        posteId,
+        isProtected: Boolean(entry?.hash),
+        updatedAt: entry?.updatedAt,
+      };
+    }
+
+    const { posteSecurityKeys: _omit, ...safeCompany } = company as any;
+    return {
+      companyUpdatedAt: company.updatedAt ? company.updatedAt.toISOString() : new Date().toISOString(),
+      company: safeCompany as CompanyEntity,
+      posteHolders: company.posteHolders || {},
+      posteDailyState: company.posteDailyState || {},
+      posteKeys,
+    };
   }
 }

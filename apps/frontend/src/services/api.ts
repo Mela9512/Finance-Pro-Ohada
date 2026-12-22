@@ -337,6 +337,29 @@ export const api = {
       { method: 'POST', body: JSON.stringify({ securityKey }) },
     ),
 
+  getWorkspaceSync: () =>
+    request<{
+      companyUpdatedAt: string;
+      company: Company;
+      posteHolders: Record<string, string>;
+      posteDailyState: Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>;
+      posteKeys: Record<string, { posteId: string; isProtected: boolean; updatedAt?: string }>;
+    }>('/admin/workspace-sync'),
+  getPosteHolders: () => request<Record<string, string>>('/admin/poste-holders'),
+  setPosteHolder: (posteId: string, holderName: string) =>
+    request<Record<string, string>>(`/admin/poste-holders/${encodeURIComponent(posteId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ holderName }),
+    }),
+  setPosteDailyState: (
+    posteId: string,
+    payload: { date: string; dismissedIds: string[]; closedAt?: string | null },
+  ) =>
+    request<Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>>(
+      `/admin/poste-daily-state/${encodeURIComponent(posteId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+
   getBudgets: (exercice: number) => request<Budget[]>(`/budget?exercice=${exercice}`),
   getBudgetComparison: (exercice: number) => request<BudgetComparisonRow[]>(`/budget/comparison?exercice=${exercice}`),
   upsertBudget: (dto: { accountCode: string; exercice: number; period?: number; amountBudgeted: number }) =>

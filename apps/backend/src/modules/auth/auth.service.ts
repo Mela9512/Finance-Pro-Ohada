@@ -221,7 +221,7 @@ export class AuthService {
       user: {
         id: anchorUser.id,
         email: anchorUser.email,
-        name: `Poste ${meta.label}`,
+        name: matchedCompany.posteHolders?.[matchedPosteId]?.trim() || `Poste ${meta.label}`,
         role: meta.role,
         companyId: matchedCompany.id,
         posteScope: matchedPosteId,
@@ -293,7 +293,7 @@ export class AuthService {
         user: {
           id: user.id,
           email: user.email,
-          name: `Poste ${meta.label}`,
+          name: scopedCompany?.posteHolders?.[scope.posteScope]?.trim() || `Poste ${meta.label}`,
           role: (scope.role || meta.role) as any,
           companyId: scopedCompanyId,
           posteScope: scope.posteScope,

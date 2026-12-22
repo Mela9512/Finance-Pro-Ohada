@@ -12,6 +12,7 @@ interface AuthContextValue {
   register: (dto: { name: string; email: string; password: string; companyName: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshCompany: () => Promise<void>;
+  applyCompanyUpdate: (updatedCompany: Company) => void;
   switchCompany: (companyId: string) => Promise<void>;
   createCompany: (dto: { name: string; legalForm?: string; country?: string; currency?: string }) => Promise<Company>;
   removeCompany: (companyId: string) => Promise<void>;
@@ -78,6 +79,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     applySession(res);
   }, [applySession]);
 
+  const applyCompanyUpdate = useCallback((updatedCompany: Company) => {
+    if (!updatedCompany?.id) return;
+    setCompany((prev) => (prev && prev.id === updatedCompany.id ? { ...prev, ...updatedCompany } : updatedCompany));
+    setCompanies((prev) =>
+      prev.some((c) => c.id === updatedCompany.id)
+        ? prev.map((c) => (c.id === updatedCompany.id ? { ...c, ...updatedCompany } : c))
+        : prev,
+    );
+  }, []);
+
   const switchCompany = useCallback(async (companyId: string) => {
     const res = await api.switchCompany(companyId);
     applySession(res);
@@ -110,6 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         refreshCompany,
+        applyCompanyUpdate,
         switchCompany,
         createCompany,
         removeCompany,

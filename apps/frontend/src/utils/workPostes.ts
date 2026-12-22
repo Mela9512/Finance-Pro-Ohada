@@ -332,6 +332,14 @@ export function generateRandomPosteKey(code: string): string {
 
 export type PosteHoldersMap = Record<WorkPosteId, string>;
 
+export interface PosteDailyStateEntry {
+  date: string;
+  dismissedIds: string[];
+  closedAt: string | null;
+}
+
+export type PosteDailyStateMap = Partial<Record<WorkPosteId, PosteDailyStateEntry>>;
+
 export function getDefaultPosteHolders(connectedUserName?: string): PosteHoldersMap {
   const owner = connectedUserName?.trim() || 'Direction Générale';
   return {
@@ -346,6 +354,22 @@ export function getDefaultPosteHolders(connectedUserName?: string): PosteHolders
     controleur: 'Mariama NDIAYE',
     admin: owner,
   };
+}
+
+export function mergePosteHolders(
+  serverHolders?: Record<string, string> | null,
+  connectedUserName?: string,
+): PosteHoldersMap {
+  const defaults = getDefaultPosteHolders(connectedUserName);
+  if (!serverHolders || typeof serverHolders !== 'object') return defaults;
+  const merged: PosteHoldersMap = { ...defaults };
+  for (const poste of WORK_POSTES) {
+    const val = serverHolders[poste.id];
+    if (typeof val === 'string' && val.trim()) {
+      merged[poste.id] = val.trim();
+    }
+  }
+  return merged;
 }
 
 export function loadPosteHolders(companyId?: string, connectedUserName?: string): PosteHoldersMap {

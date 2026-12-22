@@ -166,6 +166,14 @@ export class CompanyEntity {
     { hash: string; keyDigest?: string; encryptedKey?: string; updatedAt: string; updatedBy?: string }
   >;
 
+  // ─── Titulaires de chaque poste métier (synchronisés sur tous les appareils) ──
+  @Column({ type: 'simple-json', nullable: true })
+  posteHolders?: Record<string, string>;
+
+  // ─── État quotidien « Ma Journée » par poste (tâches cochées & clôture du jour) ──
+  @Column({ type: 'simple-json', nullable: true })
+  posteDailyState?: Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>;
+
   // ─── Statut ───────────────────────────────────────────────────────────────
   @Column({ default: false })
   isOnboarded: boolean;

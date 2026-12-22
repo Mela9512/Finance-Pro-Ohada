@@ -8,9 +8,12 @@ import { PosteLockModal } from './components/PosteLockModal';
 import { api } from './services/api';
 import {
   EMPTY_POSTE_TASKS,
+  PosteDailyStateEntry,
+  PosteDailyStateMap,
   PosteHoldersMap,
   PosteKeysStatusMap,
   PosteKeyStatus,
+  WORK_POSTES,
   WorkPosteId,
   WorkPosteTasksMap,
   fetchWorkPosteTasks,
@@ -19,6 +22,7 @@ import {
   loadPosteHolders,
   loadSavedWorkPoste,
   loadUnlockedPosteForSession,
+  mergePosteHolders,
   savePosteHolders,
   saveUnlockedPosteForSession,
   saveWorkPoste,
@@ -94,7 +98,7 @@ function buildAppHistoryUrl(module: ModuleId, subTab?: any): string {
 }
 
 const AppShell: React.FC = () => {
-  const { user, company, isLoading, logout, refreshCompany } = useAuth();
+  const { user, company, isLoading, logout, refreshCompany, applyCompanyUpdate } = useAuth();
   const [activePoste, setActivePoste] = useState<WorkPosteId>(() => loadSavedWorkPoste());
   const [activeModule, setActiveModule] = useState<ModuleId>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultModule);
   const [activeSubTab, setActiveSubTab] = useState<any>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultSubTab);
@@ -112,16 +116,37 @@ const AppShell: React.FC = () => {
   const [posteHolders, setPosteHolders] = useState<PosteHoldersMap>(() =>
     getDefaultPosteHolders(),
   );
+  const [posteDailyState, setPosteDailyState] = useState<PosteDailyStateMap>({});
   const [posteKeysStatus, setPosteKeysStatus] = useState<PosteKeysStatusMap>({});
   const [posteKeysLoaded, setPosteKeysLoaded] = useState(false);
   const [unlockedPoste, setUnlockedPoste] = useState<WorkPosteId | null>(null);
   const [pendingUnlockPoste, setPendingUnlockPoste] = useState<WorkPosteId | null>(null);
+  const lastCompanyUpdatedAtRef = useRef<string | null>(null);
+  const migratedHoldersCompanyRef = useRef<string | null>(null);
+  const companyRef = useRef(company);
+  companyRef.current = company;
 
   const lockedToPoste = (user?.posteScope as WorkPosteId | undefined) || null;
 
   useEffect(() => {
     if (!company?.id) return;
-    setPosteHolders(loadPosteHolders(company.id, user?.name));
+    const serverHolders = company.posteHolders;
+    const hasServerHolders = Boolean(serverHolders && Object.keys(serverHolders).length > 0);
+    const mergedFromServer = mergePosteHolders(serverHolders, user?.name);
+
+    if (hasServerHolders) {
+      setPosteHolders(mergedFromServer);
+      savePosteHolders(company.id, mergedFromServer);
+    } else {
+      setPosteHolders(loadPosteHolders(company.id, user?.name));
+    }
+
+    if (company.posteDailyState) {
+      setPosteDailyState(company.posteDailyState as PosteDailyStateMap);
+    } else {
+      setPosteDailyState({});
+    }
+
     if (lockedToPoste) {
       const cfg = getWorkPosteConfig(lockedToPoste);
       setActivePoste(lockedToPoste);
@@ -135,36 +160,177 @@ const AppShell: React.FC = () => {
     }
   }, [company?.id, user?.id, user?.name, lockedToPoste]);
 
+  // Migration unique des noms de postes précédemment enregistrés uniquement en localStorage vers PostgreSQL
+  useEffect(() => {
+    if (!company?.id || !company.isOnboarded) return;
+    if (migratedHoldersCompanyRef.current === company.id) return;
+    migratedHoldersCompanyRef.current = company.id;
+
+    const serverHolders = company.posteHolders || {};
+    const defaults = getDefaultPosteHolders(user?.name);
+    const localHolders = loadPosteHolders(company.id, user?.name);
+    const toMigrate: Array<{ posteId: WorkPosteId; name: string }> = [];
+
+    for (const p of WORK_POSTES) {
+      if (lockedToPoste && p.id !== lockedToPoste) continue;
+      if (serverHolders[p.id]) continue;
+      const localVal = localHolders[p.id]?.trim();
+      if (localVal && localVal !== defaults[p.id]) {
+        toMigrate.push({ posteId: p.id, name: localVal });
+      }
+    }
+
+    if (toMigrate.length === 0) return;
+
+    Promise.allSettled(
+      toMigrate.map(({ posteId, name }) => api.setPosteHolder(posteId, name)),
+    )
+      .then((results) => {
+        for (const r of results) {
+          if (r.status === 'fulfilled' && r.value) {
+            const merged = mergePosteHolders(r.value, user?.name);
+            setPosteHolders(merged);
+            savePosteHolders(company.id, merged);
+          }
+        }
+      })
+      .catch(() => {
+        // non bloquant
+      });
+  }, [company?.id, company?.isOnboarded, company?.posteHolders, user?.name, lockedToPoste]);
+
+  const syncWorkspaceFromServer = useCallback(
+    async (opts?: { refreshTasks?: boolean; markKeysLoaded?: boolean }) => {
+      const currentCompany = companyRef.current;
+      if (!currentCompany?.id || !currentCompany.isOnboarded) {
+        if (opts?.markKeysLoaded) setPosteKeysLoaded(true);
+        return;
+      }
+      try {
+        const res = await api.getWorkspaceSync();
+        if (!res) return;
+
+        setPosteKeysStatus((res.posteKeys || {}) as PosteKeysStatusMap);
+
+        const serverHolders = res.posteHolders || {};
+        if (Object.keys(serverHolders).length > 0) {
+          const mergedHolders = mergePosteHolders(serverHolders, user?.name);
+          setPosteHolders(mergedHolders);
+          savePosteHolders(currentCompany.id, mergedHolders);
+        }
+
+        if (res.posteDailyState) {
+          setPosteDailyState(res.posteDailyState as PosteDailyStateMap);
+        }
+
+        const changed =
+          res.companyUpdatedAt && lastCompanyUpdatedAtRef.current !== res.companyUpdatedAt;
+        if (res.companyUpdatedAt) {
+          lastCompanyUpdatedAtRef.current = res.companyUpdatedAt;
+        }
+        if (res.company && changed) {
+          applyCompanyUpdate(res.company);
+        }
+
+        if (opts?.refreshTasks || changed) {
+          fetchWorkPosteTasks(res.company || currentCompany)
+            .then((tasks) => setPosteTasks(tasks))
+            .catch(() => {
+              // ignore transient errors
+            });
+        }
+      } catch {
+        // Fallback silencieux si hors-ligne temporairement
+      } finally {
+        if (opts?.markKeysLoaded) setPosteKeysLoaded(true);
+      }
+    },
+    [company?.id, company?.isOnboarded, user?.name, applyCompanyUpdate],
+  );
+
+  // Chargement initial + resynchronisation lors des rafraîchissements manuels
   useEffect(() => {
     if (!company?.id || !company.isOnboarded) {
       setPosteKeysLoaded(true);
       return;
     }
-    let cancelled = false;
     setPosteKeysLoaded(false);
-    api
-      .getPosteKeys()
-      .then((map) => {
-        if (!cancelled) setPosteKeysStatus(map as PosteKeysStatusMap);
-      })
-      .catch(() => {
-        // Fallback non bloquant si indisponible
-      })
-      .finally(() => {
-        if (!cancelled) setPosteKeysLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
+    syncWorkspaceFromServer({ markKeysLoaded: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company?.id, company?.isOnboarded, refreshNonce]);
 
+  // Synchronisation automatique multi-appareils (retour sur l'onglet/tablette + polling 15 s)
+  useEffect(() => {
+    if (!company?.id || !company.isOnboarded) return;
+
+    const handleResumeSync = () => {
+      if (document.visibilityState === 'visible') {
+        syncWorkspaceFromServer({ refreshTasks: true });
+      }
+    };
+    const handleOnlineSync = () => {
+      syncWorkspaceFromServer({ refreshTasks: true });
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncWorkspaceFromServer();
+      }
+    }, 15000);
+
+    window.addEventListener('focus', handleResumeSync);
+    document.addEventListener('visibilitychange', handleResumeSync);
+    window.addEventListener('online', handleOnlineSync);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleResumeSync);
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('online', handleOnlineSync);
+    };
+  }, [company?.id, company?.isOnboarded, syncWorkspaceFromServer]);
+
   const handleUpdatePosteHolder = (posteId: WorkPosteId, holderName: string) => {
+    const trimmed = holderName.trim();
+    if (!trimmed) return;
     setPosteHolders((prev) => {
-      const next = { ...prev, [posteId]: holderName };
+      const next = { ...prev, [posteId]: trimmed };
       savePosteHolders(company?.id, next);
       return next;
     });
+    if (company?.id) {
+      api
+        .setPosteHolder(posteId, trimmed)
+        .then((serverHolders) => {
+          const merged = mergePosteHolders(serverHolders, user?.name);
+          setPosteHolders(merged);
+          savePosteHolders(company.id, merged);
+          applyCompanyUpdate({ ...company, posteHolders: serverHolders });
+        })
+        .catch(() => {
+          // Resynchronise depuis le serveur en cas d'échec
+          syncWorkspaceFromServer();
+        });
+    }
   };
+
+  const handleUpdatePosteDailyState = useCallback(
+    (posteId: WorkPosteId, entry: PosteDailyStateEntry) => {
+      setPosteDailyState((prev) => ({ ...prev, [posteId]: entry }));
+      if (company?.id) {
+        api
+          .setPosteDailyState(posteId, entry)
+          .then((serverState) => {
+            setPosteDailyState(serverState as PosteDailyStateMap);
+            applyCompanyUpdate({ ...company, posteDailyState: serverState });
+          })
+          .catch(() => {
+            // non bloquant : la cache locale reste disponible
+          });
+      }
+    },
+    [company, applyCompanyUpdate],
+  );
 
   const handlePosteKeyUpdated = (posteId: WorkPosteId, status: PosteKeyStatus) => {
     setPosteKeysStatus((prev) => ({ ...prev, [posteId]: status }));
@@ -490,7 +656,9 @@ const AppShell: React.FC = () => {
                   activeYear={activeYear}
                   posteTasks={posteTasks}
                   posteHolders={posteHolders}
+                  posteDailyState={posteDailyState}
                   onUpdatePosteHolder={handleUpdatePosteHolder}
+                  onUpdatePosteDailyState={handleUpdatePosteDailyState}
                   onSelectPoste={handleSelectPoste}
                   onNavigate={(mod, sub) => navigateTo(mod, sub)}
                   onRefreshData={() => setRefreshNonce((n) => n + 1)}

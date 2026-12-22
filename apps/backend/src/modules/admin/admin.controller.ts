@@ -7,7 +7,7 @@ import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { InviteUserDto } from './dto/invite-user.dto';
-import { SetPosteKeyDto, VerifyPosteKeyDto } from './dto/poste-key.dto';
+import { SetPosteKeyDto, UpdatePosteDailyStateDto, UpdatePosteHolderDto, VerifyPosteKeyDto } from './dto/poste-key.dto';
 
 @Controller('admin')
 export class AdminController {
@@ -98,5 +98,46 @@ export class AdminController {
     @Body() body: VerifyPosteKeyDto,
   ) {
     return this.adminService.verifyPosteKey(user.companyId, user.userId, posteId, body.securityKey);
+  }
+
+  // ─── Synchronisation multi-appareils (titulaires de postes & état Ma Journée) ──
+  @Get('workspace-sync')
+  getWorkspaceSync(@CurrentUser() user: AuthenticatedUser) {
+    return this.adminService.getWorkspaceSync(user.companyId);
+  }
+
+  @Get('poste-holders')
+  getPosteHolders(@CurrentUser() user: AuthenticatedUser) {
+    return this.adminService.getPosteHolders(user.companyId);
+  }
+
+  @Put('poste-holders/:posteId')
+  setPosteHolder(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('posteId') posteId: string,
+    @Body() body: UpdatePosteHolderDto,
+  ) {
+    return this.adminService.setPosteHolder(
+      user.companyId,
+      user.userId,
+      posteId,
+      body.holderName,
+      user.posteScope,
+    );
+  }
+
+  @Put('poste-daily-state/:posteId')
+  setPosteDailyState(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('posteId') posteId: string,
+    @Body() body: UpdatePosteDailyStateDto,
+  ) {
+    return this.adminService.setPosteDailyState(
+      user.companyId,
+      user.userId,
+      posteId,
+      body,
+      user.posteScope,
+    );
   }
 }
