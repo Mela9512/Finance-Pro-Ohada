@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Res } from '@nestjs/common';
+import { Response } from 'express';
 import { PaieService } from './paie.service';
+import { PdfService } from '../../common/services/pdf.service';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
@@ -7,7 +9,10 @@ import { CreateBulletinDto } from './dto/create-bulletin.dto';
 
 @Controller('paie')
 export class PaieController {
-  constructor(private readonly service: PaieService) {}
+  constructor(
+    private readonly service: PaieService,
+    private readonly pdfService: PdfService,
+  ) {}
 
   @Get('employees')
   getEmployees(@CurrentUser() user: AuthenticatedUser) {
@@ -20,9 +25,39 @@ export class PaieController {
     return this.service.createEmployee(user.companyId, user.userId, dto);
   }
 
+  @Roles('ADMIN', 'COMPTABLE')
+  @Put('employees/:id')
+  updateEmployee(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: Partial<CreateEmployeeDto>,
+  ) {
+    return this.service.updateEmployee(user.companyId, user.userId, id, dto);
+  }
+
   @Get('bulletins')
   getBulletins(@CurrentUser() user: AuthenticatedUser) {
     return this.service.getBulletins(user.companyId);
+  }
+
+  @Get('bulletins/:id/pdf')
+  async getBulletinPdf(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const data = await this.service.getBulletinForPdf(user.companyId, id);
+    const buffer = await this.pdfService.generatePayslipPdf(data);
+    const safeName = (data.bulletin.employeeName || 'salarie')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const filename = `bulletin-paie-${safeName}-${data.bulletin.periodYear}-${String(data.bulletin.periodMonth).padStart(2, '0')}.pdf`;
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    });
+    res.send(buffer);
   }
 
   @Roles('ADMIN', 'COMPTABLE')

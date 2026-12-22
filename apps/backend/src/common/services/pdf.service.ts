@@ -6,6 +6,8 @@ import { CompanyEntity } from '../../entities/company.entity';
 import { InvoiceEntity } from '../../entities/invoice.entity';
 import { BusinessPlanEntity } from '../../entities/business-plan.entity';
 import { JournalEntryEntity } from '../../entities/journal-entry.entity';
+import { BulletinPaieEntity } from '../../entities/bulletin-paie.entity';
+import { EmployeeEntity } from '../../entities/employee.entity';
 import type { FinancialReportBilan, CompteDeResultat } from '@financepro/shared';
 import { FiscalDeclaration } from '../../modules/reports/reports.service';
 
@@ -1042,6 +1044,577 @@ export class PdfService {
       doc.fillColor('#475569').font('Helvetica-Bold').fontSize(7.5)
         .text(`Page ${p + 1} / ${range.count}`, MARGIN + INNER_W * 0.78, PAGE_H - 26, { width: INNER_W * 0.22, align: 'right', lineBreak: false });
     }
+
+    return toBuffer(doc);
+  }
+
+  /**
+   * Génère un Bulletin de Paie A4 fidèle au modèle officiel (en-tête & encadrés vert sauge,
+   * tableau rubriques Part salariale / Part patronale, Cumuls Période & Année, NET A PAYER,
+   * mention légale sans mention "Sage").
+   */
+  async generatePayslipPdf(params: {
+    bulletin: BulletinPaieEntity;
+    employee: EmployeeEntity | null;
+    company: CompanyEntity | null;
+    ytdCumuls: {
+      brut: number;
+      netImposable: number;
+      chargesSalariales: number;
+      chargesPatronales: number;
+      heuresTravaillees: number;
+      heuresSup: number;
+      avantagesEnNature: number;
+    };
+  }): Promise<Buffer> {
+    const { bulletin, employee, company, ytdCumuls } = params;
+    const d = (bulletin.details || {}) as Record<string, any>;
+
+    const doc = new PDFDocument({
+      margin: 24,
+      size: 'A4',
+      info: {
+        Title: `Bulletin de paie - ${bulletin.employeeName} - ${String(bulletin.periodMonth).padStart(2, '0')}/${bulletin.periodYear}`,
+        Author: company?.name || 'MELO COMPTA',
+      },
+    }) as unknown as PDFKit.PDFDocument;
+
+    const M = 24;
+    const W = 547; // 595.28 - 48 ≈ 547
+    const GREEN = '#B7D3B7';
+    const BORDER = '#4B5563';
+    const DARK = '#111827';
+    const MUTED = '#374151';
+
+    const txt = (s: unknown) =>
+      String(s ?? '')
+        .replace(/[\u00A0\u202F]/g, ' ')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/[\u2013\u2014]/g, '-');
+
+    const fmtInt = (n: number | undefined | null) => {
+      if (n === undefined || n === null || Number.isNaN(Number(n))) return '';
+      return Math.round(Number(n))
+        .toString()
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    };
+
+    const fmtDec = (n: number | undefined | null, decimals = 2) => {
+      if (n === undefined || n === null || Number.isNaN(Number(n))) return '';
+      const fixed = Number(n).toFixed(decimals);
+      const [intPart, decPart] = fixed.split('.');
+      const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      return `${grouped},${decPart}`;
+    };
+
+    const fmtDateShort = (iso?: string) => {
+      if (!iso) return '';
+      const parts = iso.slice(0, 10).split('-');
+      if (parts.length !== 3) return iso;
+      return `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}`;
+    };
+
+    const lastDay = new Date(bulletin.periodYear, bulletin.periodMonth, 0).getDate();
+    const mm = String(bulletin.periodMonth).padStart(2, '0');
+    const yy = String(bulletin.periodYear).slice(-2);
+    const periodStartStr = `01/${mm}/${yy}`;
+    const periodEndStr = `${String(lastDay).padStart(2, '0')}/${mm}/${yy}`;
+    const paymentDateStr = d.datePaiement ? fmtDateShort(d.datePaiement) : periodEndStr;
+    const paymentMethod = txt(d.modePaiement || employee?.modePaiement || 'Virement');
+
+    // Calcul ancienneté
+    let ancienneteStr = '';
+    if (employee?.dateEmbauche) {
+      const start = new Date(employee.dateEmbauche);
+      const end = new Date(bulletin.periodYear, bulletin.periodMonth - 1, lastDay);
+      if (!Number.isNaN(start.getTime())) {
+        let totalMonths = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+        if (totalMonths < 0) totalMonths = 0;
+        const years = Math.floor(totalMonths / 12);
+        const months = totalMonths % 12;
+        ancienneteStr = `${years} an(s) et ${months} mois`;
+      }
+    }
+
+    const drawBox = (x: number, y: number, w: number, h: number, fill?: string) => {
+      doc.lineWidth(0.55);
+      if (fill) {
+        doc.rect(x, y, w, h).fillAndStroke(fill, BORDER);
+      } else {
+        doc.rect(x, y, w, h).strokeColor(BORDER).stroke();
+      }
+    };
+
+    // ─── ZONE 1 : EN-TÊTE (Entreprise à gauche + Grille Salarié à droite) ─────
+    const topY = M;
+    const leftW = 148;
+    const rightX = M + leftW;
+    const rightW = W - leftW;
+    const topH = 108;
+
+    // Bloc gauche : Société
+    drawBox(M, topY, leftW, topH);
+    drawBox(M, topY, leftW, 18, GREEN);
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(9.5)
+      .text('BULLETIN DE PAIE', M + 4, topY + 4.5, { width: leftW - 8, align: 'center', lineBreak: false });
+
+    const compName = txt(company?.legalName || company?.name || 'ENTREPRISE').toUpperCase();
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(7.2)
+      .text(compName, M + 4, topY + 23, { width: leftW - 8, lineBreak: false });
+    doc.fillColor(MUTED).font('Helvetica').fontSize(6.8)
+      .text(txt(company?.address || ''), M + 4, topY + 34, { width: leftW - 8 });
+    doc.text(txt([company?.city, company?.country].filter(Boolean).join(', ')), M + 4, topY + 52, { width: leftW - 8, lineBreak: false });
+    doc.text(`N° SIRET : ${txt(company?.rccm || company?.nif || company?.taxNumber || '')}`, M + 4, topY + 76, { width: leftW - 8, lineBreak: false });
+    doc.text(`APE / NAF : ${txt(company?.sector || '')}`, M + 4, topY + 89, { width: leftW - 8, lineBreak: false });
+
+    // Bloc droit Row 1 : Période & Paiement
+    const r1H = 18;
+    drawBox(rightX, topY, rightW * 0.50, r1H);
+    drawBox(rightX + rightW * 0.50, topY, rightW * 0.50, r1H);
+    doc.fillColor(DARK).font('Helvetica').fontSize(7)
+      .text(`Période du ${periodStartStr}   au   ${periodEndStr}`, rightX + 6, topY + 5.5, { width: rightW * 0.50 - 10, align: 'center', lineBreak: false });
+    doc.text(`Paiement le ${paymentDateStr}   par : ${paymentMethod}`, rightX + rightW * 0.50 + 6, topY + 5.5, { width: rightW * 0.50 - 10, align: 'center', lineBreak: false });
+
+    // Bloc droit Row 2 : 6 cellules classification
+    const r2Y = topY + r1H;
+    const r2H = 28;
+    const r2Cols = [
+      { label: 'Matricule', val: txt(employee?.matricule || ''), w: 56 },
+      { label: 'Niveau', val: txt(employee?.niveau || ''), w: 42 },
+      { label: 'Coefficient', val: txt(employee?.coefficient || ''), w: 54 },
+      { label: 'Indice', val: txt(employee?.indice || ''), w: 44 },
+      { label: 'Ancienneté', val: txt(ancienneteStr), w: 98 },
+      { label: 'N° de Sécurité Sociale', val: txt(employee?.numeroCNSS || ''), w: rightW - 294 },
+    ];
+    let cx = rightX;
+    for (const c of r2Cols) {
+      drawBox(cx, r2Y, c.w, r2H);
+      doc.fillColor(MUTED).font('Helvetica').fontSize(6.5)
+        .text(c.label, cx + 2, r2Y + 3, { width: c.w - 4, align: 'center', lineBreak: false });
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(7.2)
+        .text(c.val, cx + 3, r2Y + 14.5, { width: c.w - 6, align: 'center', lineBreak: false });
+      cx += c.w;
+    }
+
+    // Bloc droit Row 3 : Catégorie | Emploi occupé | Département
+    const r3Y = r2Y + r2H;
+    const r3H = 28;
+    const r3Cols = [
+      { label: 'Catégorie', val: txt(employee?.categorie || ''), w: 120 },
+      { label: 'Emploi occupé', val: txt(employee?.poste || '').toUpperCase(), w: 145 },
+      { label: 'Département', val: txt(employee?.departement || ''), w: rightW - 265 },
+    ];
+    cx = rightX;
+    for (const c of r3Cols) {
+      drawBox(cx, r3Y, c.w, r3H);
+      doc.fillColor(MUTED).font('Helvetica').fontSize(6.5)
+        .text(c.label, cx + 2, r3Y + 3, { width: c.w - 4, align: 'center', lineBreak: false });
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(7)
+        .text(c.val, cx + 3, r3Y + 14.5, { width: c.w - 6, align: 'center', lineBreak: false });
+      cx += c.w;
+    }
+
+    // Bloc droit Row 4 : Qualification | Horaire | CCN
+    const r4Y = r3Y + r3H;
+    const r4H = 34;
+    const qW = 78;
+    const hW = 42;
+    const ccnW = rightW - qW - hW;
+    drawBox(rightX, r4Y, qW, r4H);
+    drawBox(rightX + qW, r4Y, hW, r4H);
+    drawBox(rightX + qW + hW, r4Y, ccnW, r4H);
+
+    doc.fillColor(MUTED).font('Helvetica').fontSize(6.5)
+      .text('Qualification', rightX + 2, r4Y + 3, { width: qW - 4, align: 'center', lineBreak: false });
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(7)
+      .text(txt(employee?.qualification || ''), rightX + 3, r4Y + 15, { width: qW - 6, align: 'center', lineBreak: false });
+
+    doc.fillColor(MUTED).font('Helvetica').fontSize(6.5)
+      .text('Horaire', rightX + qW + 2, r4Y + 3, { width: hW - 4, align: 'center', lineBreak: false });
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(7.2)
+      .text(fmtDec(Number(d.nombreJours ?? employee?.horaire ?? 30), 2), rightX + qW + 2, r4Y + 15, { width: hW - 4, align: 'center', lineBreak: false });
+
+    const ccnLabel = txt(employee?.conventionCollective || 'CCN CONVENTION COLLECTIVE DU COMMERCE');
+    doc.fillColor(DARK).font('Helvetica').fontSize(7)
+      .text(ccnLabel, rightX + qW + hW + 5, r4Y + 6, { width: ccnW - 10 });
+
+    // ─── ZONE 2 : CONGÉS À GAUCHE + ENCADRÉ VERT SALARIÉ À DROITE ────────────
+    const midY = topY + topH;
+    const midLeftW = 242;
+    const midRightX = M + midLeftW;
+    const midRightW = W - midLeftW;
+    const midH = 124;
+
+    // Espace haut gauche (vide comme le modèle)
+    const spacerH = 54;
+    drawBox(M, midY, leftW, spacerH);
+    drawBox(M + leftW, midY, midLeftW - leftW, spacerH);
+
+    // Tableau Repos comp. / Congés
+    const leaveY = midY + spacerH;
+    const leaveH = 40;
+    drawBox(M, leaveY, midLeftW, leaveH);
+    const lCol1 = 62;
+    const lColW = (midLeftW - lCol1) / 3;
+    doc.strokeColor(BORDER).lineWidth(0.5);
+    doc.moveTo(M + lCol1, leaveY).lineTo(M + lCol1, leaveY + leaveH).stroke();
+    doc.moveTo(M + lCol1 + lColW, leaveY).lineTo(M + lCol1 + lColW, leaveY + leaveH).stroke();
+    doc.moveTo(M + lCol1 + lColW * 2, leaveY).lineTo(M + lCol1 + lColW * 2, leaveY + leaveH).stroke();
+
+    doc.fillColor(MUTED).font('Helvetica').fontSize(6.5)
+      .text('Acquis', M + lCol1 + 2, leaveY + 3, { width: lColW - 4, align: 'center', lineBreak: false })
+      .text('Reste à prendre', M + lCol1 + lColW + 2, leaveY + 3, { width: lColW - 4, align: 'center', lineBreak: false })
+      .text('Pris', M + lCol1 + lColW * 2 + 2, leaveY + 3, { width: lColW - 4, align: 'center', lineBreak: false });
+
+    const reposAcquis = Number(d.reposCompAcquis ?? employee?.reposCompAcquis ?? 0);
+    const reposPris = Number(d.reposCompPris ?? employee?.reposCompPris ?? 0);
+    const reposReste = Number(d.reposCompReste ?? Math.max(0, reposAcquis - reposPris));
+    const congAcquis = Number(d.congesAcquis ?? employee?.congesAcquis ?? 0);
+    const congPris = Number(d.congesPris ?? employee?.congesPris ?? 0);
+    const congReste = Number(d.congesReste ?? Math.max(0, congAcquis - congPris));
+
+    doc.fillColor(DARK).font('Helvetica').fontSize(6.8)
+      .text('Repos comp.', M + 4, leaveY + 15, { width: lCol1 - 6, lineBreak: false })
+      .text(fmtDec(reposAcquis), M + lCol1 + 2, leaveY + 15, { width: lColW - 6, align: 'right', lineBreak: false })
+      .text(fmtDec(reposReste), M + lCol1 + lColW + 2, leaveY + 15, { width: lColW - 6, align: 'right', lineBreak: false })
+      .text(fmtDec(reposPris), M + lCol1 + lColW * 2 + 2, leaveY + 15, { width: lColW - 6, align: 'right', lineBreak: false });
+
+    doc.text('Congés', M + 4, leaveY + 27, { width: lCol1 - 6, lineBreak: false })
+      .text(fmtDec(congAcquis), M + lCol1 + 2, leaveY + 27, { width: lColW - 6, align: 'right', lineBreak: false })
+      .text(fmtDec(congReste), M + lCol1 + lColW + 2, leaveY + 27, { width: lColW - 6, align: 'right', lineBreak: false })
+      .text(fmtDec(congPris), M + lCol1 + lColW * 2 + 2, leaveY + 27, { width: lColW - 6, align: 'right', lineBreak: false });
+
+    // Dates de congés
+    const dcY = leaveY + leaveH;
+    const dcH = midH - spacerH - leaveH;
+    drawBox(M, dcY, midLeftW, dcH);
+    const datesConges: Array<{ du?: string; au?: string }> = Array.isArray(d.datesConges) ? d.datesConges : [];
+    doc.fillColor(MUTED).font('Helvetica').fontSize(6.5)
+      .text('Dates de congés :', M + 4, dcY + 4, { lineBreak: false });
+    for (let idx = 0; idx < 3; idx++) {
+      const slotX = M + 64 + idx * 58;
+      const item = datesConges[idx] || {};
+      doc.fillColor(MUTED).font('Helvetica').fontSize(6.5)
+        .text(`du ${fmtDateShort(item.du)}`, slotX, dcY + 4, { width: 56, lineBreak: false })
+        .text(`au ${fmtDateShort(item.au)}`, slotX, dcY + 16, { width: 56, lineBreak: false });
+    }
+
+    // Encadré vert sauge Salarié à droite
+    drawBox(midRightX, midY, midRightW, midH, GREEN);
+    const civ = txt(employee?.civilite || 'M.');
+    const empFull = txt(employee?.nom || bulletin.employeeName).toUpperCase();
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(8.2)
+      .text(`${civ}     ${empFull}`, midRightX + 24, midY + 26, { width: midRightW - 36 });
+    if (employee?.adresse) {
+      doc.fillColor(DARK).font('Helvetica').fontSize(7.4)
+        .text(txt(employee.adresse), midRightX + 24, midY + 44, { width: midRightW - 36 });
+    }
+
+    // ─── ZONE 3 : COMMENTAIRE ────────────────────────────────────────────────
+    const commY = midY + midH;
+    const commH = 26;
+    drawBox(M, commY, W, commH);
+    doc.strokeColor(BORDER).lineWidth(0.5)
+      .moveTo(M + 402, commY).lineTo(M + 402, commY + commH).stroke();
+    doc.fillColor(DARK).font('Helvetica').fontSize(6.8)
+      .text(`Commentaire : ${txt(d.commentaire || '')}`, M + 4, commY + 4, { width: 392 });
+
+    // ─── ZONE 4 : TABLEAU PRINCIPAL DES RUBRIQUES ────────────────────────────
+    const tblY = commY + commH;
+    const tblHeaderH = 26;
+    const tblBottomY = 744;
+    const tblH = tblBottomY - tblY;
+
+    // Colonnes exactes : total = 547pt
+    const cols = {
+      num: { x: M, w: 26 },
+      des: { x: M + 26, w: 134 },
+      nb: { x: M + 160, w: 42 },
+      base: { x: M + 202, w: 56 },
+      salTaux: { x: M + 258, w: 36 },
+      salGain: { x: M + 294, w: 52 },
+      salRet: { x: M + 346, w: 52 },
+      patTaux: { x: M + 398, w: 38 },
+      patPlus: { x: M + 436, w: 55 },
+      patMoins: { x: M + 491, w: 56 },
+    };
+
+    // Cadre extérieur & ligne sous l'en-tête
+    drawBox(M, tblY, W, tblH);
+    doc.strokeColor(BORDER).lineWidth(0.55)
+      .moveTo(M, tblY + tblHeaderH).lineTo(M + W, tblY + tblHeaderH).stroke();
+
+    // Lignes verticales continues jusqu'en bas du tableau (comme le modèle)
+    const vLines = [
+      cols.des.x,
+      cols.nb.x,
+      cols.base.x,
+      cols.salTaux.x,
+      cols.salRet.x, // entre Gain et Retenue ? Wait: sur le modèle les verticales séparent N°, Désignation, Nombre, Base, Part salariale (Taux/Gain/Retenue avec séparation après Gain et après Retenue), Part patronale (après Taux? non, après Retenue(+) / Retenue(-))
+      cols.patTaux.x,
+      cols.patPlus.x,
+      cols.patMoins.x,
+    ];
+    doc.strokeColor('#6B7280').lineWidth(0.45);
+    for (const vx of vLines) {
+      const startY = vx === cols.salRet.x || vx === cols.patPlus.x || vx === cols.patMoins.x ? tblY + 13 : tblY;
+      doc.moveTo(vx, startY).lineTo(vx, tblBottomY).stroke();
+    }
+    // Séparateur vertical subtil entre Gain et Retenue dans Part salariale (s'étend de header à bas)
+    doc.moveTo(cols.salGain.x, tblY + 13).lineTo(cols.salGain.x, tblBottomY).stroke();
+
+    // En-têtes
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(6.6)
+      .text('N°', cols.num.x, tblY + 9, { width: cols.num.w, align: 'center', lineBreak: false })
+      .text('Désignation', cols.des.x, tblY + 9, { width: cols.des.w, align: 'center', lineBreak: false })
+      .text('Nombre', cols.nb.x, tblY + 9, { width: cols.nb.w, align: 'center', lineBreak: false })
+      .text('Base', cols.base.x, tblY + 9, { width: cols.base.w, align: 'center', lineBreak: false })
+      .text('Part salariale', cols.salTaux.x, tblY + 3, { width: 140, align: 'center', lineBreak: false })
+      .text('Part patronale', cols.patTaux.x, tblY + 3, { width: 149, align: 'center', lineBreak: false });
+
+    doc.font('Helvetica').fontSize(6.3)
+      .text('Taux', cols.salTaux.x, tblY + 15, { width: cols.salTaux.w, align: 'center', lineBreak: false })
+      .text('Gain', cols.salGain.x, tblY + 15, { width: cols.salGain.w, align: 'center', lineBreak: false })
+      .text('Retenue', cols.salRet.x, tblY + 15, { width: cols.salRet.w, align: 'center', lineBreak: false })
+      .text('Taux', cols.patTaux.x, tblY + 15, { width: cols.patTaux.w, align: 'center', lineBreak: false })
+      .text('Retenue (+)', cols.patPlus.x, tblY + 15, { width: cols.patPlus.w, align: 'center', lineBreak: false })
+      .text('Retenue (-)', cols.patMoins.x, tblY + 15, { width: cols.patMoins.w, align: 'center', lineBreak: false });
+
+    // Construction des lignes si bulletin legacy sans details.gainLines
+    const gainLines: Array<{ code: string; label: string; nombre?: number; base?: number; taux?: number; gain: number }> =
+      Array.isArray(d.gainLines) && d.gainLines.length > 0
+        ? d.gainLines
+        : [
+            {
+              code: '5',
+              label: 'Salaire Mensuel',
+              nombre: Number(employee?.horaire ?? 30),
+              base: Number(bulletin.salaireBase) / Math.max(Number(employee?.horaire ?? 30), 1),
+              gain: Number(bulletin.salaireBase),
+            },
+            ...(Number(bulletin.primesImposables) > 0
+              ? [{ code: '15', label: 'Primes imposables', gain: Number(bulletin.primesImposables) }]
+              : []),
+            ...(Number(bulletin.primesNonImposables) > 0
+              ? [{ code: '115', label: 'Indemnités non imposables', gain: Number(bulletin.primesNonImposables) }]
+              : []),
+          ];
+
+    const cotisationLines: Array<{
+      code: string;
+      label: string;
+      base?: number;
+      tauxSalarial?: number;
+      retenueSalariale?: number;
+      tauxPatronal?: number;
+      retenuePatronalePlus?: number;
+      retenuePatronaleMoins?: number;
+    }> =
+      Array.isArray(d.cotisationLines) && d.cotisationLines.length > 0
+        ? d.cotisationLines
+        : [
+            ...(bulletin.detailCotisationsSalariales || []).map((c, idx) => ({
+              code: idx === 0 ? '520' : String(521 + idx),
+              label: c.label,
+              base: Number(bulletin.salaireBase) + Number(bulletin.primesImposables),
+              retenueSalariale: Number(c.montant),
+              tauxPatronal: 0,
+              retenuePatronaleMoins: 0,
+            })),
+            {
+              code: '525',
+              label: 'IRPP',
+              retenueSalariale: Number(bulletin.irpp),
+              retenuePatronaleMoins: 0,
+            },
+            ...(bulletin.detailCotisationsPatronales || []).map((c, idx) => ({
+              code: idx === 0 ? '540' : idx === 1 ? '555' : String(560 + idx),
+              label: c.label,
+              base: Number(bulletin.salaireBase) + Number(bulletin.primesImposables),
+              tauxSalarial: 0,
+              retenueSalariale: 0,
+              retenuePatronaleMoins: Number(c.montant),
+            })),
+          ];
+
+    const netLines: Array<{ code: string; label: string; montant: number }> =
+      Array.isArray(d.netLines) && d.netLines.length > 0
+        ? d.netLines
+        : [
+            { code: '1010', label: 'Avance sur Salaire', montant: 0 },
+            { code: '1014', label: 'Indemnité Compensatrice/préavis', montant: 0 },
+            { code: '1015', label: 'Acompte sur Salaire', montant: 0 },
+          ];
+
+    let rowY = tblY + tblHeaderH + 5;
+    const lineH = 11.5;
+
+    // Section A — Gains
+    doc.fillColor(DARK).font('Helvetica').fontSize(6.8);
+    for (const g of gainLines) {
+      doc.text(txt(g.code), cols.num.x + 2, rowY, { width: cols.num.w - 4, align: 'right', lineBreak: false });
+      doc.text(txt(g.label), cols.des.x + 3, rowY, { width: cols.des.w - 6, lineBreak: false });
+      if (g.nombre !== undefined) {
+        doc.text(fmtDec(g.nombre, 2), cols.nb.x + 2, rowY, { width: cols.nb.w - 4, align: 'right', lineBreak: false });
+      }
+      if (g.base !== undefined) {
+        doc.text(fmtDec(g.base, 2), cols.base.x + 2, rowY, { width: cols.base.w - 4, align: 'right', lineBreak: false });
+      }
+      if (g.taux !== undefined && g.taux > 0) {
+        doc.text(fmtDec(g.taux, 3), cols.salTaux.x + 2, rowY, { width: cols.salTaux.w - 4, align: 'right', lineBreak: false });
+      }
+      doc.text(fmtInt(g.gain), cols.salGain.x + 2, rowY, { width: cols.salGain.w - 4, align: 'right', lineBreak: false });
+      rowY += lineH;
+    }
+
+    // Total Brut
+    rowY += 6;
+    doc.strokeColor(DARK).lineWidth(0.6)
+      .moveTo(cols.salGain.x + 2, rowY - 2).lineTo(cols.salGain.x + cols.salGain.w - 2, rowY - 2).stroke();
+    doc.font('Helvetica-Bold').fontSize(6.9)
+      .text('Total Brut', cols.des.x + 42, rowY, { width: cols.des.w - 44, lineBreak: false })
+      .text(fmtInt(Number(bulletin.brut)), cols.salGain.x + 2, rowY, { width: cols.salGain.w - 4, align: 'right', lineBreak: false });
+    rowY += lineH + 6;
+
+    // Section B — Cotisations & Retenues
+    doc.font('Helvetica').fontSize(6.8);
+    let totalRetSal = 0;
+    let totalRetPat = 0;
+    for (const c of cotisationLines) {
+      const rSal = Number(c.retenueSalariale ?? 0);
+      const rPat = Number(c.retenuePatronaleMoins ?? 0);
+      totalRetSal += rSal;
+      totalRetPat += rPat;
+
+      doc.text(txt(c.code), cols.num.x + 2, rowY, { width: cols.num.w - 4, align: 'right', lineBreak: false });
+      doc.text(txt(c.label), cols.des.x + 3, rowY, { width: cols.des.w - 6, lineBreak: false });
+      if (c.base !== undefined && c.base > 0) {
+        doc.text(fmtDec(c.base, 2), cols.base.x + 2, rowY, { width: cols.base.w - 4, align: 'right', lineBreak: false });
+      }
+      if (c.tauxSalarial !== undefined) {
+        doc.text(fmtDec(c.tauxSalarial, 3), cols.salTaux.x + 2, rowY, { width: cols.salTaux.w - 4, align: 'right', lineBreak: false });
+      }
+      if (c.retenueSalariale !== undefined) {
+        doc.text(fmtInt(rSal), cols.salRet.x + 2, rowY, { width: cols.salRet.w - 4, align: 'right', lineBreak: false });
+      }
+      if (c.tauxPatronal !== undefined) {
+        doc.text(fmtDec(c.tauxPatronal, 3), cols.patTaux.x + 2, rowY, { width: cols.patTaux.w - 4, align: 'right', lineBreak: false });
+      }
+      if (c.retenuePatronalePlus !== undefined && c.retenuePatronalePlus > 0) {
+        doc.text(fmtInt(c.retenuePatronalePlus), cols.patPlus.x + 2, rowY, { width: cols.patPlus.w - 4, align: 'right', lineBreak: false });
+      }
+      if (c.retenuePatronaleMoins !== undefined) {
+        doc.text(fmtInt(rPat), cols.patMoins.x + 2, rowY, { width: cols.patMoins.w - 4, align: 'right', lineBreak: false });
+      }
+      rowY += lineH;
+    }
+
+    // Total Cotisations
+    rowY += 6;
+    doc.strokeColor(DARK).lineWidth(0.6)
+      .moveTo(cols.salGain.x + 2, rowY - 2).lineTo(cols.salRet.x + cols.salRet.w - 2, rowY - 2).stroke()
+      .moveTo(cols.patMoins.x + 2, rowY - 2).lineTo(cols.patMoins.x + cols.patMoins.w - 2, rowY - 2).stroke();
+    doc.font('Helvetica-Bold').fontSize(6.9)
+      .text('Total Cotisations', cols.des.x + 32, rowY, { width: cols.des.w - 34, lineBreak: false })
+      .text(fmtInt(totalRetSal), cols.salRet.x + 2, rowY, { width: cols.salRet.w - 4, align: 'right', lineBreak: false })
+      .text(fmtInt(totalRetPat), cols.patMoins.x + 2, rowY, { width: cols.patMoins.w - 4, align: 'right', lineBreak: false });
+    rowY += lineH + 6;
+
+    // Section C — Retenues sur Net (1010, 1014, 1015)
+    doc.font('Helvetica').fontSize(6.8);
+    for (const n of netLines) {
+      doc.text(txt(n.code), cols.num.x + 2, rowY, { width: cols.num.w - 4, align: 'right', lineBreak: false });
+      doc.text(txt(n.label), cols.des.x + 3, rowY, { width: cols.des.w - 6, lineBreak: false });
+      doc.text(fmtInt(n.montant), cols.salRet.x + 2, rowY, { width: cols.salRet.w - 4, align: 'right', lineBreak: false });
+      rowY += lineH;
+    }
+
+    // ─── ZONE 5 : CUMULS (PÉRIODE & ANNÉE) + NET A PAYER ─────────────────────
+    const cumY = tblBottomY;
+    const cumH = 54;
+    const netBoxW = 102;
+    const cumW = W - netBoxW; // 445pt
+
+    const cumCols = [
+      { label: 'Cumuls', w: 43 },
+      { label: 'Salaire brut', w: 58 },
+      { label: 'Net Imposable', w: 58 },
+      { label: 'Charges\nsalariales', w: 58 },
+      { label: 'Charges\npatronales', w: 58 },
+      { label: 'Heures\ntravaillées', w: 56 },
+      { label: 'Heures sup.', w: 52 },
+      { label: 'Avantages en\nnature', w: 62 },
+    ];
+
+    drawBox(M, cumY, cumW, cumH);
+    doc.strokeColor(BORDER).lineWidth(0.55)
+      .moveTo(M, cumY + 24).lineTo(M + cumW, cumY + 24).stroke();
+
+    cx = M;
+    for (let i = 0; i < cumCols.length; i++) {
+      const col = cumCols[i];
+      if (i > 0) {
+        doc.strokeColor(BORDER).lineWidth(0.45)
+          .moveTo(cx, cumY).lineTo(cx, cumY + cumH).stroke();
+      }
+      doc.fillColor(DARK).font('Helvetica').fontSize(6.2)
+        .text(col.label, cx + 2, cumY + 5, { width: col.w - 4, align: 'center' });
+      cx += col.w;
+    }
+
+    const periodHeures = Number(d.heuresTravaillees ?? d.nombreJours ?? employee?.horaire ?? 30);
+    const periodHeuresSup = Number(d.heuresSup ?? 0);
+    const periodAvantages = Number(d.avantagesEnNature ?? 0);
+
+    const periodVals = [
+      'Période',
+      fmtInt(Number(bulletin.brut)),
+      fmtInt(Number(bulletin.salaireImposable)),
+      fmtInt(totalRetSal),
+      fmtInt(totalRetPat),
+      fmtInt(periodHeures),
+      fmtInt(periodHeuresSup),
+      fmtInt(periodAvantages),
+    ];
+    const yearVals = [
+      'Année',
+      fmtInt(ytdCumuls.brut || Number(bulletin.brut)),
+      fmtInt(ytdCumuls.netImposable || Number(bulletin.salaireImposable)),
+      fmtInt(ytdCumuls.chargesSalariales || totalRetSal),
+      fmtInt(ytdCumuls.chargesPatronales || totalRetPat),
+      fmtInt(ytdCumuls.heuresTravaillees || periodHeures),
+      fmtInt(ytdCumuls.heuresSup || periodHeuresSup),
+      fmtInt(ytdCumuls.avantagesEnNature || periodAvantages),
+    ];
+
+    cx = M;
+    doc.fillColor(DARK).font('Helvetica').fontSize(6.8);
+    for (let i = 0; i < cumCols.length; i++) {
+      const col = cumCols[i];
+      const align = i === 0 ? 'left' : 'right';
+      doc.text(periodVals[i], cx + 3, cumY + 28, { width: col.w - 6, align, lineBreak: false });
+      doc.text(yearVals[i], cx + 3, cumY + 41, { width: col.w - 6, align, lineBreak: false });
+      cx += col.w;
+    }
+
+    // Encadré NET A PAYER (vert sauge en haut + montant gras en bas)
+    const netX = M + cumW;
+    drawBox(netX, cumY, netBoxW, 24, GREEN);
+    drawBox(netX, cumY + 24, netBoxW, cumH - 24);
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(8)
+      .text('NET A PAYER', netX + 4, cumY + 8, { width: netBoxW - 8, align: 'center', lineBreak: false });
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(10.5)
+      .text(fmtInt(Number(bulletin.net)), netX + 4, cumY + 37, { width: netBoxW - 10, align: 'right', lineBreak: false });
+
+    // ─── ZONE 6 : MENTION LÉGALE EN BAS (SANS "Sage") ────────────────────────
+    doc.fillColor(MUTED).font('Helvetica').fontSize(6.6)
+      .text(
+        'Pour vous aider à faire valoir vos droits, conservez ce bulletin de paie sans limitation de durée.',
+        M,
+        cumY + cumH + 6,
+        { width: W, lineBreak: false },
+      );
 
     return toBuffer(doc);
   }

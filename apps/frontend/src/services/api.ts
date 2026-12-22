@@ -492,10 +492,14 @@ export const api = {
   getEmployees: () => request<Employee[]>('/paie/employees'),
   createEmployee: (dto: CreateEmployeeDto) =>
     request<Employee>('/paie/employees', { method: 'POST', body: JSON.stringify(dto) }),
+  updateEmployee: (id: string, dto: Partial<CreateEmployeeDto>) =>
+    request<Employee>(`/paie/employees/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(dto) }),
   getBulletins: () => request<BulletinPaie[]>('/paie/bulletins'),
   createBulletin: (dto: CreateBulletinDto) =>
     request<BulletinPaie>('/paie/bulletins', { method: 'POST', body: JSON.stringify(dto) }),
   validerBulletin: (id: string) => request<BulletinPaie>(`/paie/bulletins/${id}/valider`, { method: 'POST' }),
+  downloadBulletinPdf: (id: string, filename: string) =>
+    downloadFile(`/paie/bulletins/${encodeURIComponent(id)}/pdf`, filename),
 
   getBusinessPlans: () => request<BusinessPlan[]>('/business-plan'),
   getBusinessPlan: (id: string) => request<BusinessPlan>(`/business-plan/${id}`),

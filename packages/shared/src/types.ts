@@ -652,11 +652,26 @@ export interface Employee {
   id: string;
   companyId: string;
   matricule: string;
+  civilite?: string;
   nom: string;
   poste: string;
   dateEmbauche: string;
   salaireBase: number;
   numeroCNSS?: string;
+  niveau?: string;
+  coefficient?: string;
+  indice?: string;
+  categorie?: string;
+  departement?: string;
+  qualification?: string;
+  horaire?: number;
+  conventionCollective?: string;
+  modePaiement?: string;
+  adresse?: string;
+  congesAcquis?: number;
+  congesPris?: number;
+  reposCompAcquis?: number;
+  reposCompPris?: number;
   statut: EmployeeStatus;
   createdBy: string;
   createdAt: string;
@@ -664,11 +679,27 @@ export interface Employee {
 }
 
 export interface CreateEmployeeDto {
+  matricule?: string;
+  civilite?: string;
   nom: string;
   poste: string;
   dateEmbauche: string;
   salaireBase: number;
   numeroCNSS?: string;
+  niveau?: string;
+  coefficient?: string;
+  indice?: string;
+  categorie?: string;
+  departement?: string;
+  qualification?: string;
+  horaire?: number;
+  conventionCollective?: string;
+  modePaiement?: string;
+  adresse?: string;
+  congesAcquis?: number;
+  congesPris?: number;
+  reposCompAcquis?: number;
+  reposCompPris?: number;
 }
 
 export type BulletinPaieStatus = 'BROUILLON' | 'VALIDE';
@@ -676,6 +707,69 @@ export type BulletinPaieStatus = 'BROUILLON' | 'VALIDE';
 export interface ContributionLine {
   label: string;
   montant: number;
+  base?: number;
+  rate?: number;
+}
+
+export interface PayslipGainLine {
+  code: string;
+  label: string;
+  nombre?: number;
+  base?: number;
+  taux?: number;
+  gain: number;
+}
+
+export interface PayslipCotisationLine {
+  code: string;
+  label: string;
+  base?: number;
+  tauxSalarial?: number;
+  retenueSalariale?: number;
+  tauxPatronal?: number;
+  retenuePatronalePlus?: number;
+  retenuePatronaleMoins?: number;
+}
+
+export interface PayslipNetLine {
+  code: string;
+  label: string;
+  montant: number;
+}
+
+export interface BulletinPayslipDetails {
+  datePaiement?: string;
+  modePaiement?: string;
+  commentaire?: string;
+  reposCompAcquis?: number;
+  reposCompReste?: number;
+  reposCompPris?: number;
+  congesAcquis?: number;
+  congesReste?: number;
+  congesPris?: number;
+  datesConges?: Array<{ du?: string; au?: string }>;
+  nombreJours?: number;
+  heuresTravaillees?: number;
+  heuresSup?: number;
+  avantagesEnNature?: number;
+  primeAnciennete?: number;
+  primeAncienneteBase?: number;
+  primeAncienneteTaux?: number;
+  heuresSupplementairesForfait?: number;
+  indemniteRepresentation?: number;
+  indemniteTransport?: number;
+  indemniteLogement?: number;
+  primeRisque?: number;
+  taxeDeveloppementLocal?: number;
+  redevanceAudioVisuelle?: number;
+  cacIrpp?: number;
+  creditFoncierSalarial?: number;
+  avanceSalaire?: number;
+  indemniteCompensatricePreavis?: number;
+  acompteSalaire?: number;
+  gainLines?: PayslipGainLine[];
+  cotisationLines?: PayslipCotisationLine[];
+  netLines?: PayslipNetLine[];
 }
 
 export interface BulletinPaie {
@@ -696,6 +790,7 @@ export interface BulletinPaie {
   salaireImposable: number;
   irpp: number;
   net: number;
+  details?: BulletinPayslipDetails;
   status: BulletinPaieStatus;
   journalEntryId?: string;
   createdBy: string;
@@ -708,6 +803,34 @@ export interface CreateBulletinDto {
   periodMonth: number;
   primesImposables?: number;
   primesNonImposables?: number;
+  nombreJours?: number;
+  heuresTravaillees?: number;
+  heuresSup?: number;
+  avantagesEnNature?: number;
+  primeAnciennete?: number;
+  primeAncienneteTaux?: number;
+  heuresSupplementairesForfait?: number;
+  indemniteRepresentation?: number;
+  indemniteTransport?: number;
+  indemniteLogement?: number;
+  primeRisque?: number;
+  taxeDeveloppementLocal?: number;
+  redevanceAudioVisuelle?: number;
+  cacIrpp?: number;
+  creditFoncierSalarial?: number;
+  avanceSalaire?: number;
+  indemniteCompensatricePreavis?: number;
+  acompteSalaire?: number;
+  datePaiement?: string;
+  modePaiement?: string;
+  commentaire?: string;
+  congesAcquis?: number;
+  congesReste?: number;
+  congesPris?: number;
+  reposCompAcquis?: number;
+  reposCompReste?: number;
+  reposCompPris?: number;
+  datesConges?: Array<{ du?: string; au?: string }>;
 }
 
 export interface PayrollTemplate {

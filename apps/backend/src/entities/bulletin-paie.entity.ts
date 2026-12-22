@@ -56,6 +56,9 @@ export class BulletinPaieEntity {
   @Column('numeric', { precision: 15, scale: 2 })
   net: number;
 
+  @Column({ type: 'simple-json', nullable: true })
+  details?: Record<string, any>;
+
   @Column({ type: 'simple-enum', enum: ['BROUILLON', 'VALIDE'], default: 'BROUILLON' })
   status: BulletinPaieStatus;
 
