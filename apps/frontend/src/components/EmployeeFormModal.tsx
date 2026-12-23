@@ -105,14 +105,12 @@ function parseSalaryDigits(formatted: string): number {
 }
 
 function computeLocalNextMatricule(existingEmployees: Employee[], offset = 0): string {
-  const year = new Date().getFullYear();
-  const prefix = `EMP-${year}-`;
   const realEmployees = existingEmployees.filter((e) => !e.id.startsWith('emp-'));
   const used = new Set(realEmployees.map((e) => (e.matricule || '').trim().toUpperCase()));
 
   let maxNum = 0;
   for (const emp of realEmployees) {
-    const m = /^EMP-\d{4}-(\d+)$/i.exec((emp.matricule || '').trim());
+    const m = /^(\d+)$/.exec((emp.matricule || '').trim());
     if (m) {
       const n = Number(m[1]);
       if (n > maxNum) maxNum = n;
@@ -120,10 +118,10 @@ function computeLocalNextMatricule(existingEmployees: Employee[], offset = 0): s
   }
 
   let seq = maxNum + 1 + offset;
-  let candidate = `${prefix}${String(seq).padStart(4, '0')}`;
-  while (used.has(candidate.toUpperCase())) {
+  let candidate = String(seq).padStart(4, '0');
+  while (used.has(candidate)) {
     seq += 1;
-    candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+    candidate = String(seq).padStart(4, '0');
   }
   return candidate;
 }
@@ -257,11 +255,10 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         if (bumpOffset === 0) {
           setAutoPreviewMatricule(res.matricule);
         } else {
-          // Si l'utilisateur clique sur Régénérer, on propose le numéro suivant disponible
-          const m = /^(EMP-\d{4}-)(\d+)$/i.exec(res.matricule);
+          const m = /^(\d+)$/.exec(res.matricule.trim());
           if (m) {
-            const nextNum = Number(m[2]) + bumpOffset;
-            setAutoPreviewMatricule(`${m[1]}${String(nextNum).padStart(4, '0')}`);
+            const nextNum = Number(m[1]) + bumpOffset;
+            setAutoPreviewMatricule(String(nextNum).padStart(4, '0'));
           } else {
             setAutoPreviewMatricule(res.matricule);
           }
@@ -664,7 +661,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                       type="text"
                       value={matricule}
                       onChange={(e) => setMatricule(e.target.value)}
-                      placeholder="Ex : 137 ou EMP-01"
+                      placeholder="Ex : 0001 ou 137"
                       className={`${inputBase} font-mono ${
                         duplicateMatricule ? 'border-rose-400 focus:ring-rose-200' : ''
                       }`}

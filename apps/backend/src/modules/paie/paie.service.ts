@@ -34,9 +34,7 @@ export class PaieService {
   }
 
   async getNextMatricule(companyId: string): Promise<{ matricule: string }> {
-    const year = new Date().getFullYear();
-    const prefix = `EMP-${year}-`;
-    let seq = await this.sequenceService.peek(companyId, `EMPLOYEE-${year}`);
+    const peekSeq = await this.sequenceService.peek(companyId, 'EMPLOYEE-MATRICULE');
 
     const existing = await this.employeeRepo.find({
       where: { companyId },
@@ -44,16 +42,25 @@ export class PaieService {
     });
     const used = new Set(existing.map((e) => (e.matricule || '').trim().toUpperCase()));
 
-    let candidate = `${prefix}${String(seq).padStart(4, '0')}`;
-    while (used.has(candidate.toUpperCase())) {
+    let maxNumeric = 0;
+    for (const e of existing) {
+      const m = /^(\d+)$/.exec((e.matricule || '').trim());
+      if (m) {
+        const n = Number(m[1]);
+        if (n > maxNumeric) maxNumeric = n;
+      }
+    }
+
+    let seq = Math.max(peekSeq, maxNumeric + 1);
+    let candidate = String(seq).padStart(4, '0');
+    while (used.has(candidate)) {
       seq += 1;
-      candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+      candidate = String(seq).padStart(4, '0');
     }
     return { matricule: candidate };
   }
 
   async createEmployee(companyId: string, userId: string, dto: CreateEmployeeDto): Promise<EmployeeEntity> {
-    const year = new Date().getFullYear();
     const customMatricule = dto.matricule?.trim();
     let matricule: string;
 
@@ -68,8 +75,8 @@ export class PaieService {
     } else {
       let candidate = '';
       for (let attempt = 0; attempt < 50; attempt++) {
-        const seqNumber = await this.sequenceService.next(companyId, `EMPLOYEE-${year}`);
-        candidate = `EMP-${year}-${String(seqNumber).padStart(4, '0')}`;
+        const seqNumber = await this.sequenceService.next(companyId, 'EMPLOYEE-MATRICULE');
+        candidate = String(seqNumber).padStart(4, '0');
         const exists = await this.employeeRepo.findOne({
           where: { companyId, matricule: candidate },
         });
