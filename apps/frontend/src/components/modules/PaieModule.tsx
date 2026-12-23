@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   Employee,
+  CreateEmployeeDto,
   BulletinPaie,
   PayrollTaxBracket,
   PayrollContribution,
@@ -26,6 +27,7 @@ import {
 import { api, ApiError } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { PayslipSheet } from '../PayslipSheet';
+import { EmployeeFormModal } from '../EmployeeFormModal';
 
 const MONTHS_FR = [
   'Janvier',
@@ -217,28 +219,9 @@ export const PaieModule: React.FC = () => {
   const [isUsingDemoData, setIsUsingDemoData] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Formulaire Employé (création & modification)
+  // Formulaire Employé (création & modification via EmployeeFormModal)
   const [showEmployeeModal, setShowEmployeeModal] = useState(false);
-  const [editingEmployeeId, setEditingEmployeeId] = useState<string | null>(null);
-  const [empMatricule, setEmpMatricule] = useState('');
-  const [empCivilite, setEmpCivilite] = useState('M.');
-  const [nom, setNom] = useState('');
-  const [poste, setPoste] = useState('');
-  const [dateEmbauche, setDateEmbauche] = useState('');
-  const [salaireBase, setSalaireBase] = useState('');
-  const [numeroCNSS, setNumeroCNSS] = useState('');
-  const [empNiveau, setEmpNiveau] = useState('');
-  const [empCoefficient, setEmpCoefficient] = useState('');
-  const [empIndice, setEmpIndice] = useState('0');
-  const [empCategorie, setEmpCategorie] = useState('');
-  const [empDepartement, setEmpDepartement] = useState('');
-  const [empQualification, setEmpQualification] = useState('');
-  const [empHoraire, setEmpHoraire] = useState('30');
-  const [empConvention, setEmpConvention] = useState('CCN CONVENTION COLLECTIVE DU COMMERCE');
-  const [empModePaiement, setEmpModePaiement] = useState('Virement');
-  const [empAdresse, setEmpAdresse] = useState('');
-  const [empCongesAcquis, setEmpCongesAcquis] = useState('0');
-  const [empCongesPris, setEmpCongesPris] = useState('0');
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
 
   // Formulaire Bulletin détaillé
   const [showBulletinModal, setShowBulletinModal] = useState(false);
@@ -328,26 +311,7 @@ export const PaieModule: React.FC = () => {
   );
 
   const openCreateEmployeeModal = () => {
-    setEditingEmployeeId(null);
-    setEmpMatricule('');
-    setEmpCivilite('M.');
-    setNom('');
-    setPoste('');
-    setDateEmbauche('');
-    setSalaireBase('');
-    setNumeroCNSS('');
-    setEmpNiveau('');
-    setEmpCoefficient('');
-    setEmpIndice('0');
-    setEmpCategorie('');
-    setEmpDepartement('');
-    setEmpQualification('');
-    setEmpHoraire('30');
-    setEmpConvention('CCN CONVENTION COLLECTIVE DU COMMERCE');
-    setEmpModePaiement('Virement');
-    setEmpAdresse('');
-    setEmpCongesAcquis('0');
-    setEmpCongesPris('0');
+    setEditingEmployee(null);
     setErrorMessage(null);
     setShowEmployeeModal(true);
   };
@@ -357,69 +321,20 @@ export const PaieModule: React.FC = () => {
       showToast('Créez d’abord un vrai employé pour enregistrer ses modifications en base.');
       return;
     }
-    setEditingEmployeeId(emp.id);
-    setEmpMatricule(emp.matricule || '');
-    setEmpCivilite(emp.civilite || 'M.');
-    setNom(emp.nom || '');
-    setPoste(emp.poste || '');
-    setDateEmbauche(emp.dateEmbauche ? emp.dateEmbauche.slice(0, 10) : '');
-    setSalaireBase(String(emp.salaireBase ?? ''));
-    setNumeroCNSS(emp.numeroCNSS || '');
-    setEmpNiveau(emp.niveau || '');
-    setEmpCoefficient(emp.coefficient || '');
-    setEmpIndice(emp.indice || '0');
-    setEmpCategorie(emp.categorie || '');
-    setEmpDepartement(emp.departement || '');
-    setEmpQualification(emp.qualification || '');
-    setEmpHoraire(String(emp.horaire ?? 30));
-    setEmpConvention(emp.conventionCollective || 'CCN CONVENTION COLLECTIVE DU COMMERCE');
-    setEmpModePaiement(emp.modePaiement || 'Virement');
-    setEmpAdresse(emp.adresse || '');
-    setEmpCongesAcquis(String(emp.congesAcquis ?? 0));
-    setEmpCongesPris(String(emp.congesPris ?? 0));
+    setEditingEmployee(emp);
     setErrorMessage(null);
     setShowEmployeeModal(true);
   };
 
-  const handleSaveEmployee = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    const payload = {
-      matricule: empMatricule.trim() || undefined,
-      civilite: empCivilite,
-      nom,
-      poste,
-      dateEmbauche,
-      salaireBase: Number(salaireBase) || 0,
-      numeroCNSS: numeroCNSS.trim() || undefined,
-      niveau: empNiveau.trim() || undefined,
-      coefficient: empCoefficient.trim() || undefined,
-      indice: empIndice.trim() || undefined,
-      categorie: empCategorie.trim() || undefined,
-      departement: empDepartement.trim() || undefined,
-      qualification: empQualification.trim() || undefined,
-      horaire: Number(empHoraire) || 30,
-      conventionCollective: empConvention.trim() || undefined,
-      modePaiement: empModePaiement,
-      adresse: empAdresse.trim() || undefined,
-      congesAcquis: Number(empCongesAcquis) || 0,
-      congesPris: Number(empCongesPris) || 0,
-    };
-    try {
-      if (editingEmployeeId) {
-        await api.updateEmployee(editingEmployeeId, payload);
-        showToast('Fiche employé mise à jour.');
-      } else {
-        await api.createEmployee(payload);
-        showToast('Employé enregistré.');
-      }
-      loadAll();
-      setShowEmployeeModal(false);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof ApiError ? err.message : "Erreur lors de l'enregistrement de l'employé",
-      );
+  const handleSaveEmployee = async (payload: CreateEmployeeDto, editingId: string | null) => {
+    if (editingId) {
+      await api.updateEmployee(editingId, payload);
+      showToast('Fiche employé mise à jour.');
+    } else {
+      await api.createEmployee(payload);
+      showToast('Employé enregistré.');
     }
+    loadAll();
   };
 
   const handleCreateBulletin = async (e: React.FormEvent) => {
@@ -856,254 +771,15 @@ export const PaieModule: React.FC = () => {
         </div>
       )}
 
-      {/* ── MODAL CRÉATION / MODIFICATION EMPLOYÉ (TOUS LES CHAMPS DU BULLETIN) ── */}
-      {showEmployeeModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto space-y-4 border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900">
-              {editingEmployeeId ? 'Modifier la fiche salarié' : 'Nouvel employé'}
-            </h3>
-            <form onSubmit={handleSaveEmployee} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Civilité</label>
-                  <select
-                    value={empCivilite}
-                    onChange={(e) => setEmpCivilite(e.target.value)}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  >
-                    <option value="M.">M.</option>
-                    <option value="Mme">Mme</option>
-                    <option value="Mlle">Mlle</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Nom & Prénom(s) *</label>
-                  <input
-                    type="text"
-                    value={nom}
-                    onChange={(e) => setNom(e.target.value)}
-                    required
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Matricule</label>
-                  <input
-                    type="text"
-                    value={empMatricule}
-                    onChange={(e) => setEmpMatricule(e.target.value)}
-                    placeholder="Auto (ex: 137)"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Emploi occupé *</label>
-                  <input
-                    type="text"
-                    value={poste}
-                    onChange={(e) => setPoste(e.target.value)}
-                    required
-                    placeholder="Ex: ATTACHEE DE DIRECTION"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Département</label>
-                  <input
-                    type="text"
-                    value={empDepartement}
-                    onChange={(e) => setEmpDepartement(e.target.value)}
-                    placeholder="Ex: Direction"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">N° Sécurité Sociale (CNPS)</label>
-                  <input
-                    type="text"
-                    value={numeroCNSS}
-                    onChange={(e) => setNumeroCNSS(e.target.value)}
-                    placeholder="Ex: 35310033850 /"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Catégorie</label>
-                  <input
-                    type="text"
-                    value={empCategorie}
-                    onChange={(e) => setEmpCategorie(e.target.value)}
-                    placeholder="Ex: 8"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Niveau</label>
-                  <input
-                    type="text"
-                    value={empNiveau}
-                    onChange={(e) => setEmpNiveau(e.target.value)}
-                    placeholder="Ex: 8"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Coefficient</label>
-                  <input
-                    type="text"
-                    value={empCoefficient}
-                    onChange={(e) => setEmpCoefficient(e.target.value)}
-                    placeholder="Ex: 3"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Indice</label>
-                  <input
-                    type="text"
-                    value={empIndice}
-                    onChange={(e) => setEmpIndice(e.target.value)}
-                    placeholder="0"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Horaire (j/h)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={empHoraire}
-                    onChange={(e) => setEmpHoraire(e.target.value)}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Date d'embauche *</label>
-                  <input
-                    type="date"
-                    value={dateEmbauche}
-                    onChange={(e) => setDateEmbauche(e.target.value)}
-                    required
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Salaire mensuel de base ({company?.currency || 'XAF'}) *
-                  </label>
-                  <input
-                    type="number"
-                    value={salaireBase}
-                    onChange={(e) => setSalaireBase(e.target.value)}
-                    required
-                    min="0"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Qualification</label>
-                  <input
-                    type="text"
-                    value={empQualification}
-                    onChange={(e) => setEmpQualification(e.target.value)}
-                    placeholder="Ex: Cadre"
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Convention collective (CCN)</label>
-                  <input
-                    type="text"
-                    value={empConvention}
-                    onChange={(e) => setEmpConvention(e.target.value)}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Mode de paiement</label>
-                  <select
-                    value={empModePaiement}
-                    onChange={(e) => setEmpModePaiement(e.target.value)}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  >
-                    <option value="Virement">Virement</option>
-                    <option value="Espèces">Espèces</option>
-                    <option value="Chèque">Chèque</option>
-                    <option value="Mobile Money">Mobile Money</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Adresse salarié</label>
-                  <input
-                    type="text"
-                    value={empAdresse}
-                    onChange={(e) => setEmpAdresse(e.target.value)}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Congés acquis (j)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={empCongesAcquis}
-                    onChange={(e) => setEmpCongesAcquis(e.target.value)}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Congés pris (j)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={empCongesPris}
-                    onChange={(e) => setEmpCongesPris(e.target.value)}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              {errorMessage && (
-                <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-lg p-3">
-                  {errorMessage}
-                </div>
-              )}
-
-              <div className="flex justify-end space-x-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowEmployeeModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold"
-                >
-                  Enregistrer
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* ── MODAL CRÉATION / MODIFICATION EMPLOYÉ (4 SECTIONS & VALIDATION EN DIRECT) ── */}
+      <EmployeeFormModal
+        open={showEmployeeModal}
+        editingEmployee={editingEmployee}
+        existingEmployees={employees}
+        currency={company?.currency || 'XAF'}
+        onClose={() => setShowEmployeeModal(false)}
+        onSubmit={handleSaveEmployee}
+      />
 
       {/* ── MODAL GÉNÉRATION BULLETIN DE PAIE (RUBRIQUES COMPLÈTES) ── */}
       {showBulletinModal && (

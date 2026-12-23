@@ -29,6 +29,18 @@ export class EmployeeEntity {
   @Column({ nullable: true })
   numeroCNSS?: string;
 
+  @Column({ type: 'date', nullable: true })
+  dateNaissance?: string;
+
+  @Column({ nullable: true, default: 'CDI' })
+  typeContrat?: string; // CDI, CDD, STAGE
+
+  @Column({ type: 'date', nullable: true })
+  dateFinContrat?: string;
+
+  @Column({ nullable: true, default: 'jours' })
+  horaireUnite?: string; // 'jours' | 'heures'
+
   // ─── Informations complémentaires du bulletin de paie ─────────────────────
   @Column({ nullable: true, default: 'M.' })
   civilite?: string; // M., Mme, Mlle

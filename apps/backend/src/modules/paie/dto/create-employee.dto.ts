@@ -29,6 +29,22 @@ export class CreateEmployeeDto {
   numeroCNSS?: string;
 
   @IsOptional()
+  @IsDateString()
+  dateNaissance?: string;
+
+  @IsOptional()
+  @IsString()
+  typeContrat?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dateFinContrat?: string;
+
+  @IsOptional()
+  @IsString()
+  horaireUnite?: string;
+
+  @IsOptional()
   @IsString()
   niveau?: string;
 

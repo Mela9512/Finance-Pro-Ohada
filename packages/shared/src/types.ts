@@ -658,6 +658,10 @@ export interface Employee {
   dateEmbauche: string;
   salaireBase: number;
   numeroCNSS?: string;
+  dateNaissance?: string;
+  typeContrat?: string;
+  dateFinContrat?: string;
+  horaireUnite?: string;
   niveau?: string;
   coefficient?: string;
   indice?: string;
@@ -686,6 +690,10 @@ export interface CreateEmployeeDto {
   dateEmbauche: string;
   salaireBase: number;
   numeroCNSS?: string;
+  dateNaissance?: string;
+  typeContrat?: string;
+  dateFinContrat?: string;
+  horaireUnite?: string;
   niveau?: string;
   coefficient?: string;
   indice?: string;
