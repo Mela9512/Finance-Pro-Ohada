@@ -13,13 +13,12 @@ import {
   CheckCircle2,
   Pencil,
   Loader2,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import {
   Employee,
   CreateEmployeeDto,
   BulletinPaie,
+  CreateBulletinDto,
   PayrollTaxBracket,
   PayrollContribution,
   PAYROLL_TEMPLATES,
@@ -28,6 +27,7 @@ import { api, ApiError } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { PayslipSheet } from '../PayslipSheet';
 import { EmployeeFormModal } from '../EmployeeFormModal';
+import { GenerateBulletinModal } from '../GenerateBulletinModal';
 
 const MONTHS_FR = [
   'Janvier',
@@ -223,34 +223,8 @@ export const PaieModule: React.FC = () => {
   const [showEmployeeModal, setShowEmployeeModal] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
 
-  // Formulaire Bulletin détaillé
+  // Formulaire Bulletin détaillé (via GenerateBulletinModal)
   const [showBulletinModal, setShowBulletinModal] = useState(false);
-  const [showAdvancedRubriques, setShowAdvancedRubriques] = useState(true);
-  const [bulletinEmployeeId, setBulletinEmployeeId] = useState('');
-  const now = new Date();
-  const [periodYear, setPeriodYear] = useState(now.getFullYear());
-  const [periodMonth, setPeriodMonth] = useState(now.getMonth() + 1);
-  const [bNombreJours, setBNombreJours] = useState('30');
-  const [bPrimeAnciennete, setBPrimeAnciennete] = useState('0');
-  const [bHeuresSupForfait, setBHeuresSupForfait] = useState('0');
-  const [bIndRepresentation, setBIndRepresentation] = useState('0');
-  const [bIndTransport, setBIndTransport] = useState('0');
-  const [bIndLogement, setBIndLogement] = useState('0');
-  const [bPrimeRisque, setBPrimeRisque] = useState('0');
-  const [primesImposables, setPrimesImposables] = useState('0');
-  const [primesNonImposables, setPrimesNonImposables] = useState('0');
-  const [bTdl, setBTdl] = useState('0');
-  const [bRav, setBRav] = useState('0');
-  const [bCacIrpp, setBCacIrpp] = useState('0');
-  const [bCreditFoncier, setBCreditFoncier] = useState('0');
-  const [bAvanceSalaire, setBAvanceSalaire] = useState('0');
-  const [bIndCompPreavis, setBIndCompPreavis] = useState('0');
-  const [bAcompteSalaire, setBAcompteSalaire] = useState('0');
-  const [bModePaiement, setBModePaiement] = useState('Virement');
-  const [bDatePaiement, setBDatePaiement] = useState('');
-  const [bHeuresSup, setBHeuresSup] = useState('0');
-  const [bAvantagesNature, setBAvantagesNature] = useState('0');
-  const [bCommentaire, setBCommentaire] = useState('');
 
   // Paramètres de paie
   const [smig, setSmig] = useState(String(company?.payrollSmig ?? ''));
@@ -337,46 +311,12 @@ export const PaieModule: React.FC = () => {
     loadAll();
   };
 
-  const handleCreateBulletin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bulletinEmployeeId) return;
-    setErrorMessage(null);
-    try {
-      const created = await api.createBulletin({
-        employeeId: bulletinEmployeeId,
-        periodYear,
-        periodMonth,
-        nombreJours: Number(bNombreJours) || 30,
-        heuresTravaillees: Number(bNombreJours) || 30,
-        heuresSup: Number(bHeuresSup) || 0,
-        avantagesEnNature: Number(bAvantagesNature) || 0,
-        primeAnciennete: Number(bPrimeAnciennete) || 0,
-        heuresSupplementairesForfait: Number(bHeuresSupForfait) || 0,
-        indemniteRepresentation: Number(bIndRepresentation) || 0,
-        indemniteTransport: Number(bIndTransport) || 0,
-        indemniteLogement: Number(bIndLogement) || 0,
-        primeRisque: Number(bPrimeRisque) || 0,
-        primesImposables: Number(primesImposables) || 0,
-        primesNonImposables: Number(primesNonImposables) || 0,
-        taxeDeveloppementLocal: Number(bTdl) || 0,
-        redevanceAudioVisuelle: Number(bRav) || 0,
-        cacIrpp: Number(bCacIrpp) || 0,
-        creditFoncierSalarial: Number(bCreditFoncier) || 0,
-        avanceSalaire: Number(bAvanceSalaire) || 0,
-        indemniteCompensatricePreavis: Number(bIndCompPreavis) || 0,
-        acompteSalaire: Number(bAcompteSalaire) || 0,
-        modePaiement: bModePaiement,
-        datePaiement: bDatePaiement || undefined,
-        commentaire: bCommentaire.trim() || undefined,
-      });
-      loadAll();
-      setShowBulletinModal(false);
-      setSelectedBulletinForDoc(created);
-      setShowPayslipDocModal(true);
-      showToast('Bulletin de paie généré avec succès.');
-    } catch (err) {
-      setErrorMessage(err instanceof ApiError ? err.message : 'Erreur lors de la génération du bulletin');
-    }
+  const handleCreateBulletin = async (dto: CreateBulletinDto) => {
+    const created = await api.createBulletin(dto);
+    loadAll();
+    setSelectedBulletinForDoc(created);
+    setShowPayslipDocModal(true);
+    showToast('Bulletin de paie généré avec succès.');
   };
 
   const handleValider = async (id: string) => {
@@ -781,223 +721,15 @@ export const PaieModule: React.FC = () => {
         onSubmit={handleSaveEmployee}
       />
 
-      {/* ── MODAL GÉNÉRATION BULLETIN DE PAIE (RUBRIQUES COMPLÈTES) ── */}
-      {showBulletinModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto space-y-4 border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900">Générer un bulletin de paie</h3>
-            <form onSubmit={handleCreateBulletin} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-1">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Employé *</label>
-                  <select
-                    value={bulletinEmployeeId}
-                    onChange={(e) => {
-                      setBulletinEmployeeId(e.target.value);
-                      const found = employees.find((emp) => emp.id === e.target.value);
-                      if (found) {
-                        setBNombreJours(String(found.horaire ?? 30));
-                        setBModePaiement(found.modePaiement || 'Virement');
-                      }
-                    }}
-                    required
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  >
-                    <option value="">— Sélectionner —</option>
-                    {employees
-                      .filter((e) => !e.id.startsWith('emp-'))
-                      .map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.nom} ({e.matricule})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Mois</label>
-                  <select
-                    value={periodMonth}
-                    onChange={(e) => setPeriodMonth(Number(e.target.value))}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  >
-                    {MONTHS_FR.map((m, i) => (
-                      <option key={m} value={i + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Année</label>
-                  <select
-                    value={periodYear}
-                    onChange={(e) => setPeriodYear(Number(e.target.value))}
-                    className="w-full glass-input rounded-lg px-3 py-2 text-xs"
-                  >
-                    {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowAdvancedRubriques((v) => !v)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
-              >
-                <span>Rubriques de gains, primes, retenues fiscales & avances</span>
-                {showAdvancedRubriques ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
-
-              {showAdvancedRubriques && (
-                <div className="space-y-4">
-                  {/* Gains */}
-                  <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 mb-2">
-                      Éléments de rémunération (Brut)
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Nombre (j/h)</label>
-                        <input type="number" step="0.01" value={bNombreJours} onChange={(e) => setBNombreJours(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">15 · Prime d'Ancienneté</label>
-                        <input type="number" min="0" value={bPrimeAnciennete} onChange={(e) => setBPrimeAnciennete(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">42 · Forfait Heures Sup.</label>
-                        <input type="number" min="0" value={bHeuresSupForfait} onChange={(e) => setBHeuresSupForfait(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">80 · Ind. représentation</label>
-                        <input type="number" min="0" value={bIndRepresentation} onChange={(e) => setBIndRepresentation(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">115 · Ind. transport</label>
-                        <input type="number" min="0" value={bIndTransport} onChange={(e) => setBIndTransport(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">140 · Ind. logement</label>
-                        <input type="number" min="0" value={bIndLogement} onChange={(e) => setBIndLogement(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">145 · Prime Risque</label>
-                        <input type="number" min="0" value={bPrimeRisque} onChange={(e) => setBPrimeRisque(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Autres primes imposables</label>
-                        <input type="number" min="0" value={primesImposables} onChange={(e) => setPrimesImposables(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Autres ind. non imposables</label>
-                        <input type="number" min="0" value={primesNonImposables} onChange={(e) => setPrimesNonImposables(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Taxes & retenues complémentaires */}
-                  <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-rose-800 mb-2">
-                      Retenues fiscales & parafiscales complémentaires
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">500 · TDL</label>
-                        <input type="number" min="0" value={bTdl} onChange={(e) => setBTdl(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">505 · Redev. Audio Vis.</label>
-                        <input type="number" min="0" value={bRav} onChange={(e) => setBRav(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">530 · CAC / IRPP</label>
-                        <input type="number" min="0" value={bCacIrpp} onChange={(e) => setBCacIrpp(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">535 · Crédit Foncier</label>
-                        <input type="number" min="0" value={bCreditFoncier} onChange={(e) => setBCreditFoncier(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Retenues sur Net & Paiement */}
-                  <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-2">
-                      Avances, acomptes & informations de règlement
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">1010 · Avance sur Salaire</label>
-                        <input type="number" min="0" value={bAvanceSalaire} onChange={(e) => setBAvanceSalaire(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">1014 · Ind. Comp./préavis</label>
-                        <input type="number" min="0" value={bIndCompPreavis} onChange={(e) => setBIndCompPreavis(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">1015 · Acompte sur Salaire</label>
-                        <input type="number" min="0" value={bAcompteSalaire} onChange={(e) => setBAcompteSalaire(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Mode de paiement</label>
-                        <select value={bModePaiement} onChange={(e) => setBModePaiement(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs">
-                          <option value="Virement">Virement</option>
-                          <option value="Espèces">Espèces</option>
-                          <option value="Chèque">Chèque</option>
-                          <option value="Mobile Money">Mobile Money</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date de paiement</label>
-                        <input type="date" value={bDatePaiement} onChange={(e) => setBDatePaiement(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Avantages en nature</label>
-                        <input type="number" min="0" value={bAvantagesNature} onChange={(e) => setBAvantagesNature(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Heures sup. (nb)</label>
-                        <input type="number" min="0" value={bHeuresSup} onChange={(e) => setBHeuresSup(e.target.value)} className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-                      </div>
-                      <div className="col-span-2">
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Commentaire</label>
-                        <input type="text" value={bCommentaire} onChange={(e) => setBCommentaire(e.target.value)} placeholder="Optionnel — affiché dans la zone Commentaire du bulletin" className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {errorMessage && (
-                <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-lg p-3">
-                  {errorMessage}
-                </div>
-              )}
-
-              <div className="flex justify-end space-x-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowBulletinModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={!bulletinEmployeeId}
-                  className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold"
-                >
-                  Générer le bulletin
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* ── MODAL GÉNÉRATION BULLETIN DE PAIE (ALIGNÉ AU BULLETIN OFFICIEL + CALCUL EN DIRECT) ── */}
+      <GenerateBulletinModal
+        open={showBulletinModal}
+        employees={employees}
+        existingBulletins={bulletins}
+        company={company}
+        onClose={() => setShowBulletinModal(false)}
+        onSubmit={handleCreateBulletin}
+      />
 
       {/* ── MODAL APERÇU & IMPRESSION DU BULLETIN DE PAIE OFFICIEL ── */}
       {showPayslipDocModal && selectedBulletinForDoc && (
