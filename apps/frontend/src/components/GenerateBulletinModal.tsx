@@ -28,6 +28,9 @@ interface GenerateBulletinModalProps {
   employees: Employee[];
   existingBulletins: BulletinPaie[];
   company: Company | null;
+  defaultMonth?: number;
+  defaultYear?: number;
+  defaultEmployeeId?: string;
   onClose: () => void;
   onSubmit: (dto: CreateBulletinDto) => Promise<void>;
 }
@@ -239,6 +242,9 @@ export const GenerateBulletinModal: React.FC<GenerateBulletinModalProps> = ({
   employees,
   existingBulletins,
   company,
+  defaultMonth,
+  defaultYear,
+  defaultEmployeeId,
   onClose,
   onSubmit,
 }) => {
@@ -303,12 +309,17 @@ export const GenerateBulletinModal: React.FC<GenerateBulletinModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setSubmitError(null);
-    const defaultEmp = realEmployees[0];
-    if (!employeeId && defaultEmp) {
-      setEmployeeId(defaultEmp.id);
+    const targetMonth = defaultMonth || now.getMonth() + 1;
+    const targetYear = defaultYear || now.getFullYear();
+    setPeriodMonth(targetMonth);
+    setPeriodYear(targetYear);
+    if (defaultEmployeeId) {
+      setEmployeeId(defaultEmployeeId);
+    } else if (!employeeId && realEmployees[0]) {
+      setEmployeeId(realEmployees[0].id);
     }
-    setDatePaiementFr(endOfMonthFr(periodYear, periodMonth));
-  }, [open, realEmployees]);
+    setDatePaiementFr(endOfMonthFr(targetYear, targetMonth));
+  }, [open, realEmployees, defaultMonth, defaultYear, defaultEmployeeId]);
 
   // Met à jour la date de paiement à la fin du mois sélectionné
   useEffect(() => {

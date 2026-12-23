@@ -509,10 +509,15 @@ export class PaieService {
    * salariales+patronales à reverser à la CNSS/CNPS) + 447 (IRPP + taxes retenues)
    * + 421 (avances/acomptes éventuels).
    */
-  async validateBulletin(companyId: string, userId: string, id: string): Promise<BulletinPaieEntity> {
+  async validateBulletin(
+    companyId: string,
+    userId: string,
+    id: string,
+    actorLabel?: string,
+  ): Promise<BulletinPaieEntity> {
     const bulletin = await this.bulletinRepo.findOne({ where: { id, companyId } });
     if (!bulletin) throw new NotFoundException('Bulletin introuvable');
-    if (bulletin.status === 'VALIDE') {
+    if (bulletin.status === 'VALIDE' || bulletin.status === 'PAYE') {
       throw new BadRequestException('Ce bulletin est déjà validé.');
     }
 
@@ -562,6 +567,9 @@ export class PaieService {
     });
 
     bulletin.status = 'VALIDE';
+    bulletin.validatedAt = new Date();
+    bulletin.validatedBy = actorLabel || userId;
+    bulletin.paymentMethod = String(d.modePaiement || 'Virement');
     bulletin.journalEntryId = entry.id;
     const saved = await this.bulletinRepo.save(bulletin);
 
@@ -575,5 +583,59 @@ export class PaieService {
     });
 
     return saved;
+  }
+
+  async markBulletinPaid(
+    companyId: string,
+    userId: string,
+    id: string,
+    actorLabel?: string,
+    paymentMethod?: string,
+  ): Promise<BulletinPaieEntity> {
+    const bulletin = await this.bulletinRepo.findOne({ where: { id, companyId } });
+    if (!bulletin) throw new NotFoundException('Bulletin introuvable');
+    if (bulletin.status === 'BROUILLON') {
+      throw new BadRequestException('Validez d’abord le bulletin avant de le marquer comme payé.');
+    }
+    if (bulletin.status === 'PAYE') {
+      return bulletin;
+    }
+
+    const d = (bulletin.details || {}) as Record<string, any>;
+    bulletin.status = 'PAYE';
+    bulletin.paidAt = new Date();
+    bulletin.paidBy = actorLabel || userId;
+    bulletin.paymentMethod = paymentMethod?.trim() || bulletin.paymentMethod || String(d.modePaiement || 'Virement');
+    const saved = await this.bulletinRepo.save(bulletin);
+
+    const periodLabel = `${String(bulletin.periodMonth).padStart(2, '0')}/${bulletin.periodYear}`;
+    await this.auditLogService.log({
+      companyId,
+      userId,
+      action: 'BULLETIN_PAIE_PAYE',
+      entityType: 'BulletinPaie',
+      entityId: saved.id,
+      metadata: { employeeName: bulletin.employeeName, periodLabel, net: bulletin.net, paymentMethod: bulletin.paymentMethod },
+    });
+
+    return saved;
+  }
+
+  async deleteDraftBulletin(companyId: string, userId: string, id: string): Promise<{ deleted: boolean }> {
+    const bulletin = await this.bulletinRepo.findOne({ where: { id, companyId } });
+    if (!bulletin) throw new NotFoundException('Bulletin introuvable');
+    if (bulletin.status !== 'BROUILLON') {
+      throw new BadRequestException('Seul un bulletin en brouillon peut être supprimé ou réinitialisé.');
+    }
+    await this.bulletinRepo.remove(bulletin);
+    await this.auditLogService.log({
+      companyId,
+      userId,
+      action: 'BULLETIN_PAIE_DELETED',
+      entityType: 'BulletinPaie',
+      entityId: id,
+      metadata: { employeeName: bulletin.employeeName, periodMonth: bulletin.periodMonth, periodYear: bulletin.periodYear },
+    });
+    return { deleted: true };
   }
 }

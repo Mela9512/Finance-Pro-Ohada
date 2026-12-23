@@ -183,7 +183,7 @@ export const PayslipSheet: React.FC<PayslipSheetProps> = ({
   return (
     <div
       id="melo-payslip-print-area"
-      className="bg-white text-[#111827] mx-auto select-text"
+      className="melo-payslip-print-area bg-white text-[#111827] mx-auto select-text"
       style={{
         fontFamily: 'Arial, Helvetica, sans-serif',
         width: '100%',
@@ -199,12 +199,9 @@ export const PayslipSheet: React.FC<PayslipSheetProps> = ({
         @media print {
           @page { size: A4 portrait; margin: 8mm; }
           body * { visibility: hidden !important; }
-          #melo-payslip-print-area,
-          #melo-payslip-print-area * { visibility: visible !important; }
-          #melo-payslip-print-area {
-            position: fixed !important;
-            left: 0 !important;
-            top: 0 !important;
+          .melo-payslip-print-area,
+          .melo-payslip-print-area * { visibility: visible !important; }
+          .melo-payslip-print-area {
             width: 100% !important;
             max-width: none !important;
             margin: 0 !important;
@@ -661,3 +658,4 @@ export const PayslipSheet: React.FC<PayslipSheetProps> = ({
     </div>
   );
 };
+

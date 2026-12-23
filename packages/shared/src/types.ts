@@ -710,7 +710,7 @@ export interface CreateEmployeeDto {
   reposCompPris?: number;
 }
 
-export type BulletinPaieStatus = 'BROUILLON' | 'VALIDE';
+export type BulletinPaieStatus = 'BROUILLON' | 'VALIDE' | 'PAYE';
 
 export interface ContributionLine {
   label: string;
@@ -800,6 +800,11 @@ export interface BulletinPaie {
   net: number;
   details?: BulletinPayslipDetails;
   status: BulletinPaieStatus;
+  validatedAt?: string;
+  validatedBy?: string;
+  paidAt?: string;
+  paidBy?: string;
+  paymentMethod?: string;
   journalEntryId?: string;
   createdBy: string;
   createdAt: string;

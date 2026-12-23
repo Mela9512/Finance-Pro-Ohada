@@ -664,7 +664,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <div className="flex flex-col justify-center min-w-0 shrink">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate" style={{ color: '#1E1060' }}>
+            <h1 className="text-base sm:text-lg font-extrabold leading-tight whitespace-nowrap" style={{ color: '#1E1060' }}>
               {currentModule}
             </h1>
             {!hidePosteBadge && (
@@ -684,7 +684,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {currentPosteConfig.code}
                 </span>
                 <span>{currentPosteConfig.label}</span>
-                <span className="text-slate-700 font-bold">· {activePosteTasks.length} à traiter</span>
+                <span className="text-slate-700 font-bold">
+                  {activePoste === 'rh' && activePosteTasks.length === 0
+                    ? '· 0 bulletin à valider'
+                    : `· ${activePosteTasks.length} à traiter`}
+                </span>
               </button>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { PaieService } from './paie.service';
 import { PdfService } from '../../common/services/pdf.service';
@@ -24,13 +24,13 @@ export class PaieController {
     return this.service.getNextMatricule(user.companyId);
   }
 
-  @Roles('ADMIN', 'COMPTABLE')
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
   @Post('employees')
   createEmployee(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateEmployeeDto) {
     return this.service.createEmployee(user.companyId, user.userId, dto);
   }
 
-  @Roles('ADMIN', 'COMPTABLE')
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
   @Put('employees/:id')
   updateEmployee(
     @CurrentUser() user: AuthenticatedUser,
@@ -65,15 +65,31 @@ export class PaieController {
     res.send(buffer);
   }
 
-  @Roles('ADMIN', 'COMPTABLE')
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
   @Post('bulletins')
   createBulletin(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateBulletinDto) {
     return this.service.createBulletin(user.companyId, user.userId, dto);
   }
 
-  @Roles('ADMIN', 'COMPTABLE')
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
   @Post('bulletins/:id/valider')
   validateBulletin(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
-    return this.service.validateBulletin(user.companyId, user.userId, id);
+    return this.service.validateBulletin(user.companyId, user.userId, id, user.email);
+  }
+
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
+  @Post('bulletins/:id/payer')
+  markBulletinPaid(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body?: { paymentMethod?: string },
+  ) {
+    return this.service.markBulletinPaid(user.companyId, user.userId, id, user.email, body?.paymentMethod);
+  }
+
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
+  @Delete('bulletins/:id')
+  deleteDraftBulletin(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.service.deleteDraftBulletin(user.companyId, user.userId, id);
   }
 }

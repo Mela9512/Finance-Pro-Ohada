@@ -277,7 +277,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { key: 'invoicing' as SidebarItemKey, id: 'invoicing' as ModuleId, label: 'Facturation', icon: FileSpreadsheet },
         { key: 'stocks' as SidebarItemKey, id: 'stocks' as ModuleId, label: 'Stocks', icon: Package },
         { key: 'immobilisations' as SidebarItemKey, id: 'immobilisations' as ModuleId, label: 'Immobilisations', icon: Building2 },
-        { key: 'paie' as SidebarItemKey, id: 'paie' as ModuleId, label: 'Paie', icon: Users2 },
+        { key: 'paie' as SidebarItemKey, id: 'paie' as ModuleId, label: 'Bulletins de paie', icon: Wallet, subTab: 'bulletins' },
+        { key: 'paie-employes' as SidebarItemKey, id: 'paie' as ModuleId, label: 'Registre du personnel', icon: Users2, subTab: 'employes' },
+        { key: 'paie-conges' as SidebarItemKey, id: 'paie' as ModuleId, label: 'Congés & absences', icon: Calendar, subTab: 'conges' },
+        { key: 'paie-contrats' as SidebarItemKey, id: 'paie' as ModuleId, label: 'Contrats & docs RH', icon: Briefcase, subTab: 'contrats' },
+        { key: 'paie-declarations' as SidebarItemKey, id: 'paie' as ModuleId, label: 'Déclarations CNPS / IRPP', icon: FileClock, subTab: 'declarations' },
       ]
     },
     {

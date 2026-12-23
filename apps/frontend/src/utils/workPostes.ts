@@ -42,6 +42,10 @@ export type SidebarItemKey =
   | 'stocks'
   | 'immobilisations'
   | 'paie'
+  | 'paie-employes'
+  | 'paie-conges'
+  | 'paie-contrats'
+  | 'paie-declarations'
   | 'documents'
   | 'ai'
   | 'audit'
@@ -215,13 +219,18 @@ export const WORK_POSTES: WorkPosteConfig[] = [
     id: 'rh',
     code: 'RH',
     label: 'RH (Ressources Humaines)',
-    shortDesc: 'Salariés, bulletins de paie, CNSS/CNPS, IRPP & salaires',
+    shortDesc: 'Salariés, bulletins de paie, congés, contrats, CNPS & IRPP',
     defaultModule: 'paie',
+    defaultSubTab: 'bulletins',
     aiContextLabel: 'Poste RH (Ressources Humaines)',
     categoryOrder: ['GESTION', 'FISCALITÉ', 'DOCUMENTS', 'INTELLIGENCE'],
     menuItemKeys: [
       'workspace',
       'paie',
+      'paie-employes',
+      'paie-conges',
+      'paie-contrats',
+      'paie-declarations',
       'fiscalite-calendar',
       'documents',
       'ai',

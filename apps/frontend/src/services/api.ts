@@ -499,6 +499,13 @@ export const api = {
   createBulletin: (dto: CreateBulletinDto) =>
     request<BulletinPaie>('/paie/bulletins', { method: 'POST', body: JSON.stringify(dto) }),
   validerBulletin: (id: string) => request<BulletinPaie>(`/paie/bulletins/${id}/valider`, { method: 'POST' }),
+  payerBulletin: (id: string, paymentMethod?: string) =>
+    request<BulletinPaie>(`/paie/bulletins/${encodeURIComponent(id)}/payer`, {
+      method: 'POST',
+      body: JSON.stringify({ paymentMethod }),
+    }),
+  deleteBulletin: (id: string) =>
+    request<{ deleted: boolean }>(`/paie/bulletins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   downloadBulletinPdf: (id: string, filename: string) =>
     downloadFile(`/paie/bulletins/${encodeURIComponent(id)}/pdf`, filename),
 

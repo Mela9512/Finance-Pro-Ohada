@@ -560,7 +560,7 @@ const AppShell: React.FC = () => {
       case 'fiscalite': return 'Fiscalité — Déclarations TVA & AIR';
       case 'immobilisations': return 'Immobilisations & amortissements';
       case 'stocks': return 'Stocks & inventaire — valorisation CUMP';
-      case 'paie': return 'Paie — bulletins calculés depuis vos taux réels';
+      case 'paie': return 'Paie — Bulletins de salaire';
       case 'budget': return 'Budget prévisionnel & suivi des écarts';
       case 'ai': return 'Assistant IA — analyses basées sur vos données réelles';
       case 'business-plan': return 'Business Plan & levée de fonds';
@@ -676,7 +676,7 @@ const AppShell: React.FC = () => {
               {activeModule === 'fiscalite' && <FiscaliteModule initialTab={activeSubTab} />}
               {activeModule === 'immobilisations' && <ImmobilisationsModule />}
               {activeModule === 'stocks' && <StocksModule />}
-              {activeModule === 'paie' && <PaieModule />}
+              {activeModule === 'paie' && <PaieModule initialTab={activeSubTab} activeYear={activeYear} />}
               {activeModule === 'budget' && <BudgetModule />}
               {activeModule === 'ai' && <AIModule />}
               {activeModule === 'business-plan' && <BusinessPlanModule />}
@@ -710,7 +710,7 @@ const AppShell: React.FC = () => {
         />
       )}
 
-      {activeModule !== 'workspace' && (
+      {activeModule !== 'workspace' && activeModule !== 'paie' && (
         <AIAssistantWidget
           currentScreen={`${getWorkPosteConfig(activePoste).aiContextLabel} · Exercice ${activeYear} · ${getModuleTitle(activeModule) || ''}`}
         />
