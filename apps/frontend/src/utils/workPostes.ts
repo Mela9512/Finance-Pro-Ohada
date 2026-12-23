@@ -214,10 +214,10 @@ export const WORK_POSTES: WorkPosteConfig[] = [
   {
     id: 'rh',
     code: 'RH',
-    label: 'Responsable Paie / RH',
+    label: 'RH (Ressources Humaines)',
     shortDesc: 'Salariés, bulletins de paie, CNSS/CNPS, IRPP & salaires',
     defaultModule: 'paie',
-    aiContextLabel: 'Poste Responsable Paie & Ressources Humaines',
+    aiContextLabel: 'Poste RH (Ressources Humaines)',
     categoryOrder: ['GESTION', 'FISCALITÉ', 'DOCUMENTS', 'INTELLIGENCE'],
     menuItemKeys: [
       'workspace',

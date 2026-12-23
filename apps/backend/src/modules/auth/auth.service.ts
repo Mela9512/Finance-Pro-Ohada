@@ -32,7 +32,7 @@ const POSTE_METADATA: Record<string, { label: string; role: 'ADMIN' | 'COMPTABLE
   cabinet: { label: 'Cabinet (externe)', role: 'COMPTABLE' },
   commercial: { label: 'Commercial / Facturation', role: 'GESTIONNAIRE' },
   stocks: { label: 'Achats & Stocks', role: 'GESTIONNAIRE' },
-  rh: { label: 'Responsable Paie / RH', role: 'GESTIONNAIRE' },
+  rh: { label: 'RH (Ressources Humaines)', role: 'GESTIONNAIRE' },
   controleur: { label: 'Contrôleur de Gestion', role: 'COMPTABLE' },
   admin: { label: 'Administrateur', role: 'ADMIN' },
 };
