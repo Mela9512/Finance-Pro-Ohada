@@ -19,6 +19,11 @@ export class PaieController {
     return this.service.getEmployees(user.companyId);
   }
 
+  @Get('employees/next-matricule')
+  getNextMatricule(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.getNextMatricule(user.companyId);
+  }
+
   @Roles('ADMIN', 'COMPTABLE')
   @Post('employees')
   createEmployee(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateEmployeeDto) {

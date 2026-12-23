@@ -11,12 +11,14 @@ import {
   Loader2,
   MapPin,
   Plus,
+  RefreshCw,
   RotateCcw,
   SlidersHorizontal,
   UserCheck,
   X,
 } from 'lucide-react';
 import { CreateEmployeeDto, Employee } from '@financepro/shared';
+import { api } from '../services/api';
 
 interface EmployeeFormModalProps {
   open: boolean;
@@ -102,6 +104,30 @@ function parseSalaryDigits(formatted: string): number {
   return digits ? Number(digits) : 0;
 }
 
+function computeLocalNextMatricule(existingEmployees: Employee[], offset = 0): string {
+  const year = new Date().getFullYear();
+  const prefix = `EMP-${year}-`;
+  const realEmployees = existingEmployees.filter((e) => !e.id.startsWith('emp-'));
+  const used = new Set(realEmployees.map((e) => (e.matricule || '').trim().toUpperCase()));
+
+  let maxNum = 0;
+  for (const emp of realEmployees) {
+    const m = /^EMP-\d{4}-(\d+)$/i.exec((emp.matricule || '').trim());
+    if (m) {
+      const n = Number(m[1]);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+
+  let seq = maxNum + 1 + offset;
+  let candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+  while (used.has(candidate.toUpperCase())) {
+    seq += 1;
+    candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+  }
+  return candidate;
+}
+
 const FrDateInput: React.FC<{
   value: string;
   onChange: (val: string) => void;
@@ -181,6 +207,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const [nom, setNom] = useState('');
   const [autoMatricule, setAutoMatricule] = useState(true);
   const [matricule, setMatricule] = useState('');
+  const [autoPreviewMatricule, setAutoPreviewMatricule] = useState('');
+  const [loadingAutoMatricule, setLoadingAutoMatricule] = useState(false);
+  const [regenCount, setRegenCount] = useState(0);
   const [numeroCNSS, setNumeroCNSS] = useState('');
   const [dateNaissanceFr, setDateNaissanceFr] = useState('');
 
@@ -218,11 +247,39 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const [showSalaryTip, setShowSalaryTip] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
+  const fetchNextAutoMatricule = async (bumpOffset = 0) => {
+    const localFallback = computeLocalNextMatricule(existingEmployees, bumpOffset);
+    setAutoPreviewMatricule(localFallback);
+    setLoadingAutoMatricule(true);
+    try {
+      const res = await api.getNextEmployeeMatricule();
+      if (res?.matricule) {
+        if (bumpOffset === 0) {
+          setAutoPreviewMatricule(res.matricule);
+        } else {
+          // Si l'utilisateur clique sur Régénérer, on propose le numéro suivant disponible
+          const m = /^(EMP-\d{4}-)(\d+)$/i.exec(res.matricule);
+          if (m) {
+            const nextNum = Number(m[2]) + bumpOffset;
+            setAutoPreviewMatricule(`${m[1]}${String(nextNum).padStart(4, '0')}`);
+          } else {
+            setAutoPreviewMatricule(res.matricule);
+          }
+        }
+      }
+    } catch {
+      // garde le localFallback déjà affiché
+    } finally {
+      setLoadingAutoMatricule(false);
+    }
+  };
+
   const resetForCreate = () => {
     setCivilite('M.');
     setNom('');
     setAutoMatricule(true);
     setMatricule('');
+    setRegenCount(0);
     setNumeroCNSS('');
     setDateNaissanceFr('');
     setPoste('');
@@ -306,6 +363,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setCongesPris(String(pris));
     } else {
       resetForCreate();
+      fetchNextAutoMatricule(0);
     }
   }, [open, editingEmployee]);
 
@@ -409,7 +467,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     }
 
     const dto: CreateEmployeeDto = {
-      matricule: autoMatricule ? undefined : matricule.trim() || undefined,
+      matricule: autoMatricule
+        ? (regenCount > 0 && autoPreviewMatricule ? autoPreviewMatricule : undefined)
+        : matricule.trim() || undefined,
       civilite,
       nom: nom.trim(),
       poste: poste.trim(),
@@ -441,6 +501,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       if (keepOpenForNext && !editingEmployee) {
         resetForCreate();
         setBatchSuccessMsg(`« ${savedName} » a été enregistré. Vous pouvez saisir le salarié suivant.`);
+        fetchNextAutoMatricule(0);
         setTimeout(() => nameInputRef.current?.focus(), 60);
       } else {
         onClose();
@@ -554,8 +615,15 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setAutoMatricule((prev) => !prev);
-                        setMatricule('');
+                        if (autoMatricule) {
+                          setAutoMatricule(false);
+                          setMatricule(autoPreviewMatricule || '');
+                        } else {
+                          setAutoMatricule(true);
+                          setMatricule('');
+                          setRegenCount(0);
+                          fetchNextAutoMatricule(0);
+                        }
                       }}
                       className="text-[10px] font-bold text-[#6B4EFF] hover:underline flex items-center gap-0.5"
                     >
@@ -568,11 +636,27 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                   )}
                 </div>
                 {autoMatricule ? (
-                  <div className="flex items-center justify-between rounded-xl px-3 py-2 text-xs border border-slate-200 bg-slate-50 text-slate-600">
-                    <span className="font-mono text-[11px]">Généré automatiquement</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-violet-100 text-violet-700 font-extrabold text-[10px]">
-                      AUTO
+                  <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs border border-violet-200 bg-violet-50/50 text-slate-800">
+                    <span className="font-mono font-bold text-xs tracking-wide truncate">
+                      {autoPreviewMatricule || computeLocalNextMatricule(existingEmployees)}
                     </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="px-1.5 py-0.5 rounded-md bg-violet-100 text-violet-700 font-extrabold text-[10px]">
+                        AUTO
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextOffset = regenCount + 1;
+                          setRegenCount(nextOffset);
+                          fetchNextAutoMatricule(nextOffset);
+                        }}
+                        title="Régénérer le matricule automatique"
+                        className="p-1 rounded-md text-violet-700 hover:bg-violet-100 transition-colors"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingAutoMatricule ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <>

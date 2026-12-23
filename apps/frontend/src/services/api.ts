@@ -490,6 +490,7 @@ export const api = {
     request<Invoice>(`/commandes/bons-livraison/${id}/facturer`, { method: 'POST', body: JSON.stringify({ dueDate }) }),
 
   getEmployees: () => request<Employee[]>('/paie/employees'),
+  getNextEmployeeMatricule: () => request<{ matricule: string }>('/paie/employees/next-matricule'),
   createEmployee: (dto: CreateEmployeeDto) =>
     request<Employee>('/paie/employees', { method: 'POST', body: JSON.stringify(dto) }),
   updateEmployee: (id: string, dto: Partial<CreateEmployeeDto>) =>

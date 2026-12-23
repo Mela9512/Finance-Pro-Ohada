@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EmployeeEntity } from '../../entities/employee.entity';
@@ -33,10 +33,50 @@ export class PaieService {
     return this.employeeRepo.find({ where: { companyId }, order: { nom: 'ASC' } });
   }
 
+  async getNextMatricule(companyId: string): Promise<{ matricule: string }> {
+    const year = new Date().getFullYear();
+    const prefix = `EMP-${year}-`;
+    let seq = await this.sequenceService.peek(companyId, `EMPLOYEE-${year}`);
+
+    const existing = await this.employeeRepo.find({
+      where: { companyId },
+      select: ['matricule'],
+    });
+    const used = new Set(existing.map((e) => (e.matricule || '').trim().toUpperCase()));
+
+    let candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+    while (used.has(candidate.toUpperCase())) {
+      seq += 1;
+      candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+    }
+    return { matricule: candidate };
+  }
+
   async createEmployee(companyId: string, userId: string, dto: CreateEmployeeDto): Promise<EmployeeEntity> {
     const year = new Date().getFullYear();
-    const seqNumber = await this.sequenceService.next(companyId, `EMPLOYEE-${year}`);
-    const matricule = dto.matricule?.trim() || `EMP-${year}-${String(seqNumber).padStart(4, '0')}`;
+    const customMatricule = dto.matricule?.trim();
+    let matricule: string;
+
+    if (customMatricule) {
+      const duplicate = await this.employeeRepo.findOne({
+        where: { companyId, matricule: customMatricule },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Le matricule « ${customMatricule} » est déjà attribué à un autre salarié.`);
+      }
+      matricule = customMatricule;
+    } else {
+      let candidate = '';
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const seqNumber = await this.sequenceService.next(companyId, `EMPLOYEE-${year}`);
+        candidate = `EMP-${year}-${String(seqNumber).padStart(4, '0')}`;
+        const exists = await this.employeeRepo.findOne({
+          where: { companyId, matricule: candidate },
+        });
+        if (!exists) break;
+      }
+      matricule = candidate;
+    }
 
     const employee = this.employeeRepo.create({
       companyId,
