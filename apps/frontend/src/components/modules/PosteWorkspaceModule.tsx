@@ -5,7 +5,7 @@ import {
   TrendingUp, FileSpreadsheet, Users, Truck, FolderOpen,
   Scale, Building2, Calendar, BarChart3, Bot, RefreshCw, Loader2,
   Package, Users2, Target, Settings, Briefcase, ShoppingCart, Pencil, Check,
-  RotateCcw, Upload, Lock, Clock,
+  RotateCcw, Upload, Lock, Clock, UserPlus, FileBadge, Award, ClipboardCheck, FileText,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -76,6 +76,34 @@ interface WorkspaceStats {
   payrollGrossMonth: number;
   payrollNetMonth: number;
   draftBulletinsCount: number;
+  rhDraftBulletinIds: string[];
+  rhCdiCount: number;
+  rhCddCount: number;
+  rhOtherContractCount: number;
+  rhEntriesThisMonth: number;
+  rhExitsThisMonth: number;
+  rhExpiringContractsCount: number;
+  rhMonthBulletinsCount: number;
+  rhValidatedBulletinsCount: number;
+  rhPaidBulletinsCount: number;
+  rhPayrollStatus: 'CLOTUREE' | 'PRETE' | 'A_VALIDER' | 'EN_PREPARATION';
+  rhCnpsDueDays: number;
+  rhCnpsDueLabel: string;
+  rhMissingCnpsCount: number;
+  rhTotalCongesRestants: number;
+  rhAcsState: 'VALIDE' | 'BIENTOT_EXPIREE' | 'EXPIREE' | 'NON_RENSEIGNEE';
+  rhSocialAlertsCount: number;
+  rhRecentActivities: Array<{
+    id: string;
+    date: string;
+    badge: string;
+    label: string;
+    meta?: string;
+    status: string;
+    statusTone: 'green' | 'amber' | 'blue' | 'rose';
+    module: ModuleId;
+    subTab?: any;
+  }>;
   budgetTotal: number;
   budgetRealized: number;
   overBudgetCount: number;
@@ -114,6 +142,7 @@ interface CapIndicator {
   value: string;
   detail: string;
   tone: 'neutral' | 'red' | 'amber' | 'green' | 'blue';
+  badgeLabel?: string;
   module: ModuleId;
   subTab?: any;
 }
@@ -170,10 +199,10 @@ const POSTE_PRIMARY_CONFIG: Record<
     productionHint: 'Valorisation CUMP, réceptions fournisseurs et actifs',
   },
   rh: {
-    primaryCta: { label: 'Gérer la Paie', module: 'paie' },
-    productionPrimary: { label: 'Générer les bulletins du mois', module: 'paie' },
-    productionSecondary: { label: 'Vérifier le journal des salaires (SA)', module: 'accounting', subTab: 'journaux' },
-    productionHint: 'Registre du personnel, CNSS/CNPS, IRPP et bulletins',
+    primaryCta: { label: 'Gérer la Paie & RH', module: 'paie', subTab: 'bulletins' },
+    productionPrimary: { label: 'Générer les bulletins du mois', module: 'paie', subTab: 'bulletins' },
+    productionSecondary: { label: 'Contrôler la paie & l’export comptable', module: 'paie', subTab: 'declarations' },
+    productionHint: 'Registre du personnel, CNPS, IRPP, CFC/FNE, congés, contrats et bulletins de paie',
   },
   controleur: {
     primaryCta: { label: 'Budgets & Écarts', module: 'budget' },
@@ -213,6 +242,7 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [showDismissed, setShowDismissed] = useState(false);
   const [validatingAllInvoices, setValidatingAllInvoices] = useState(false);
+  const [validatingAllBulletins, setValidatingAllBulletins] = useState(false);
   const [actionBanner, setActionBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [dayClosedAt, setDayClosedAt] = useState<string | null>(null);
 
@@ -424,6 +454,124 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
         payrollNetMonth += Number(b.net ?? 0);
       }
 
+      const activeEmps = employees.filter((e) => e.statut === 'ACTIF' || !e.statut);
+      const rhCdiCount = activeEmps.filter((e) => !e.typeContrat || e.typeContrat === 'CDI').length;
+      const rhCddCount = activeEmps.filter((e) => e.typeContrat === 'CDD').length;
+      const rhOtherContractCount = Math.max(0, activeEmps.length - rhCdiCount - rhCddCount);
+      const ymPrefix = `${targetYear}-${String(currentMonth).padStart(2, '0')}`;
+      const rhEntriesThisMonth = employees.filter((e) => String(e.dateEmbauche || '').startsWith(ymPrefix)).length;
+      const rhExitsThisMonth = employees.filter(
+        (e) =>
+          (e.statut === 'INACTIF' || e.statut === 'SORTI') &&
+          String(e.dateFinContrat || '').startsWith(ymPrefix),
+      ).length;
+      const rhExpiringContractsCount = activeEmps.filter((e) => {
+        if (e.typeContrat !== 'CDD' || !e.dateFinContrat) return false;
+        const endMs = new Date(e.dateFinContrat).getTime();
+        if (Number.isNaN(endMs)) return false;
+        return Math.ceil((endMs - currentNow.getTime()) / (1000 * 60 * 60 * 24)) <= 30;
+      }).length;
+      const rhDraftBulletins = bulletins.filter((b) => b.status === 'BROUILLON');
+      const rhMonthDrafts = monthBulletins.filter((b) => b.status === 'BROUILLON').length;
+      const rhValidatedBulletinsCount = monthBulletins.filter((b) => b.status === 'VALIDE').length;
+      const rhPaidBulletinsCount = monthBulletins.filter((b) => b.status === 'PAYE').length;
+      const rhPayrollStatus: WorkspaceStats['rhPayrollStatus'] =
+        activeEmps.length > 0 && monthBulletins.length >= activeEmps.length && rhMonthDrafts === 0
+          ? rhPaidBulletinsCount === monthBulletins.length
+            ? 'CLOTUREE'
+            : 'PRETE'
+          : rhMonthDrafts > 0
+            ? 'A_VALIDER'
+            : 'EN_PREPARATION';
+
+      const dayOfMonth = currentNow.getDate();
+      const cnpsTargetDate =
+        dayOfMonth <= 15
+          ? new Date(currentNow.getFullYear(), currentNow.getMonth(), 15)
+          : new Date(currentNow.getFullYear(), currentNow.getMonth() + 1, 15);
+      const rhCnpsDueDays = Math.max(
+        0,
+        Math.ceil((cnpsTargetDate.getTime() - currentNow.getTime()) / (1000 * 60 * 60 * 24)),
+      );
+      const rhCnpsDueLabel = `15 ${cnpsTargetDate.toLocaleDateString('fr-FR', { month: 'long' })}`;
+      const rhMissingCnpsCount = activeEmps.filter((e) => !e.numeroCNSS || !String(e.numeroCNSS).trim()).length;
+      const rhTotalCongesRestants = activeEmps.reduce(
+        (s, e) => s + Math.max(0, Number(e.congesAcquis ?? 0) - Number(e.congesPris ?? 0)),
+        0,
+      );
+      const acsValidUntil = company?.acsStatus?.validUntil;
+      const acsDaysLeft = acsValidUntil
+        ? Math.ceil((new Date(acsValidUntil).getTime() - currentNow.getTime()) / (1000 * 60 * 60 * 24))
+        : null;
+      const rhAcsState: WorkspaceStats['rhAcsState'] = !acsValidUntil
+        ? 'NON_RENSEIGNEE'
+        : acsDaysLeft !== null && acsDaysLeft < 0
+          ? 'EXPIREE'
+          : acsDaysLeft !== null && acsDaysLeft <= 10
+            ? 'BIENTOT_EXPIREE'
+            : 'VALIDE';
+      const rhSocialAlertsCount =
+        (activeEmps.length > 0 ? 1 : 0) + // Déclaration CNPS / IRPP du 15
+        rhMissingCnpsCount +
+        rhExpiringContractsCount +
+        (rhAcsState === 'EXPIREE' || rhAcsState === 'NON_RENSEIGNEE' ? 1 : 0);
+
+      const empById = new Map<string, (typeof employees)[number]>(
+        employees.map((e) => [e.id, e] as const),
+      );
+      const monthNamesShort = [
+        'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+        'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
+      ];
+      const rhRecentActivities: WorkspaceStats['rhRecentActivities'] = [
+        ...bulletins.slice(0, 4).map((b: any) => {
+          const emp = empById.get(b.employeeId);
+          const empLabel = emp?.nom || b.employeeName || 'Salarié';
+          const mLabel = monthNamesShort[Math.max(0, (Number(b.periodMonth) || 1) - 1)] || '';
+          const statusLabel =
+            b.status === 'PAYE' ? 'Payé' : b.status === 'VALIDE' ? 'Validé' : 'Brouillon';
+          return {
+            id: `rh-bul-${b.id}`,
+            date: String(b.updatedAt || b.createdAt || `${b.periodYear}-${String(b.periodMonth).padStart(2, '0')}-01`).slice(0, 10),
+            badge: 'PAIE',
+            label: `Bulletin ${empLabel} — ${mLabel} ${b.periodYear}`,
+            meta: fmt(Number(b.brut ?? b.net ?? 0)),
+            status: statusLabel,
+            statusTone: (b.status === 'BROUILLON' ? 'amber' : 'green') as 'green' | 'amber',
+            module: 'paie' as ModuleId,
+            subTab: 'bulletins',
+          };
+        }),
+        ...activeEmps.slice(0, 2).map((e) => ({
+          id: `rh-emp-${e.id}`,
+          date: String(e.dateEmbauche || today).slice(0, 10),
+          badge: e.typeContrat || 'CDI',
+          label: `Dossier ${e.nom} (${e.poste})`,
+          meta: e.numeroCNSS ? `CNPS ${e.numeroCNSS}` : 'CNPS à compléter',
+          status: e.numeroCNSS ? 'Actif' : 'CNPS manquante',
+          statusTone: (e.numeroCNSS ? 'blue' : 'rose') as 'blue' | 'rose',
+          module: 'paie' as ModuleId,
+          subTab: 'employes',
+        })),
+        ...(company?.acsStatus?.validUntil
+          ? [
+              {
+                id: 'rh-acs-status',
+                date: String(company.acsStatus.issueDate || today).slice(0, 10),
+                badge: 'CNPS',
+                label: `Attestation de Conformité Sociale (ACS${company.acsStatus.reference ? ` #${company.acsStatus.reference}` : ''})`,
+                meta: `Valable jusqu’au ${company.acsStatus.validUntil}`,
+                status: rhAcsState === 'EXPIREE' ? 'Expirée' : 'Conforme',
+                statusTone: (rhAcsState === 'EXPIREE' ? 'rose' : 'green') as 'rose' | 'green',
+                module: 'paie' as ModuleId,
+                subTab: 'declarations',
+              },
+            ]
+          : []),
+      ]
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+        .slice(0, 5);
+
       let budgetTotal = 0;
       let budgetRealized = 0;
       let overBudgetCount = 0;
@@ -502,10 +650,28 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
         stockValue: Number((stockSynthese as any)?.valeurTotale ?? (stockSynthese as any)?.totalValue ?? 0),
         outOfStockCount: stockArticles.filter((a) => (Number(a.etat?.quantite) || 0) <= 0).length,
         activeImmosCount: immobilisations.filter((im) => im.status === 'ACTIVE').length,
-        activeEmployeesCount: employees.filter((e) => e.statut === 'ACTIF' || !e.statut).length,
+        activeEmployeesCount: activeEmps.length,
         payrollGrossMonth,
         payrollNetMonth,
-        draftBulletinsCount: bulletins.filter((b) => b.status === 'BROUILLON').length,
+        draftBulletinsCount: rhDraftBulletins.length,
+        rhDraftBulletinIds: rhDraftBulletins.map((b) => b.id),
+        rhCdiCount,
+        rhCddCount,
+        rhOtherContractCount,
+        rhEntriesThisMonth,
+        rhExitsThisMonth,
+        rhExpiringContractsCount,
+        rhMonthBulletinsCount: monthBulletins.length,
+        rhValidatedBulletinsCount,
+        rhPaidBulletinsCount,
+        rhPayrollStatus,
+        rhCnpsDueDays,
+        rhCnpsDueLabel,
+        rhMissingCnpsCount,
+        rhTotalCongesRestants,
+        rhAcsState,
+        rhSocialAlertsCount,
+        rhRecentActivities,
         budgetTotal,
         budgetRealized,
         overBudgetCount,
@@ -569,6 +735,36 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
       });
     } finally {
       setValidatingAllInvoices(false);
+    }
+  };
+
+  const handleValidateAllDraftBulletins = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!stats || stats.rhDraftBulletinIds.length === 0 || validatingAllBulletins) return;
+    setValidatingAllBulletins(true);
+    setActionBanner(null);
+    let okCount = 0;
+    try {
+      for (const id of stats.rhDraftBulletinIds) {
+        await api.validerBulletin(id);
+        okCount++;
+      }
+      setActionBanner({
+        type: 'success',
+        text: `${okCount} bulletin(s) de paie validé(s) et prêt(s) au règlement.`,
+      });
+      await loadWorkspaceStats();
+      onRefreshData?.();
+    } catch {
+      setActionBanner({
+        type: 'error',
+        text:
+          okCount > 0
+            ? `${okCount} bulletin(s) validé(s), mais un bulletin restant nécessite une vérification dans Paie.`
+            : 'Impossible de valider automatiquement ces bulletins. Ouvrez Paie → Bulletins pour vérifier.',
+      });
+    } finally {
+      setValidatingAllBulletins(false);
     }
   };
 
@@ -729,30 +925,76 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             module: 'suppliers',
           },
         ];
-      case 'rh':
+      case 'rh': {
+        const payrollBadgeMap: Record<WorkspaceStats['rhPayrollStatus'], { label: string; tone: CapIndicator['tone'] }> = {
+          CLOTUREE: { label: 'Clôturée', tone: 'green' },
+          PRETE: { label: 'Prête', tone: 'green' },
+          A_VALIDER: { label: 'À valider', tone: 'amber' },
+          EN_PREPARATION: { label: 'En préparation', tone: 'blue' },
+        };
+        const payrollBadge = payrollBadgeMap[stats.rhPayrollStatus];
+        const contractBreakdown = [
+          stats.rhCdiCount > 0 ? `${stats.rhCdiCount} CDI` : null,
+          stats.rhCddCount > 0 ? `${stats.rhCddCount} CDD` : null,
+          stats.rhOtherContractCount > 0 ? `${stats.rhOtherContractCount} autre(s)` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+
         return [
           {
-            label: 'Salariés actifs',
+            label: 'Effectif actif',
             value: String(stats.activeEmployeesCount),
-            detail: `Brut mois : ${fmt(stats.payrollGrossMonth)}`,
+            detail: contractBreakdown || 'Aucun salarié actif enregistré',
             tone: 'blue',
+            badgeLabel: stats.activeEmployeesCount > 0 ? 'Registre actif' : 'À configurer',
             module: 'paie',
+            subTab: 'employes',
           },
           {
-            label: 'Bulletins brouillon',
-            value: String(stats.draftBulletinsCount),
-            detail: 'À valider en journal SA',
-            tone: stats.draftBulletinsCount > 0 ? 'amber' : 'green',
+            label: 'Mouvements du mois',
+            value: `${stats.rhEntriesThisMonth} entrée · ${stats.rhExitsThisMonth} sortie`,
+            detail:
+              stats.rhExpiringContractsCount > 0
+                ? `${stats.rhExpiringContractsCount} contrat(s) CDD à renouveler`
+                : 'Aucun contrat à échéance sous 30 j',
+            tone: stats.rhExpiringContractsCount > 0 ? 'amber' : 'neutral',
+            badgeLabel: stats.rhExpiringContractsCount > 0 ? 'À renouveler' : undefined,
             module: 'paie',
+            subTab: 'contrats',
           },
           {
-            label: 'Net à payer (mois)',
+            label: 'Paie du mois',
             value: fmt(stats.payrollNetMonth),
-            detail: 'Masse salariale nette',
-            tone: 'green',
+            detail:
+              stats.draftBulletinsCount > 0
+                ? `${stats.draftBulletinsCount} bulletin(s) en brouillon · Brut ${fmt(stats.payrollGrossMonth)}`
+                : `0 bulletin à valider · Brut ${fmt(stats.payrollGrossMonth)}`,
+            tone: payrollBadge.tone,
+            badgeLabel: payrollBadge.label,
             module: 'paie',
+            subTab: 'bulletins',
+          },
+          {
+            label: 'Alertes sociales',
+            value:
+              stats.activeEmployeesCount > 0
+                ? `CNPS avant le ${stats.rhCnpsDueLabel}`
+                : 'Aucune alerte',
+            detail:
+              stats.rhMissingCnpsCount > 0
+                ? `${stats.rhMissingCnpsCount} N° CNPS manquant(s) · Échéance J-${stats.rhCnpsDueDays}`
+                : `CNPS, IRPP + CAC & CFC/FNE (J-${stats.rhCnpsDueDays})`,
+            tone: stats.rhMissingCnpsCount > 0 || stats.rhCnpsDueDays <= 5 || stats.rhAcsState === 'EXPIREE' ? 'red' : 'amber',
+            badgeLabel:
+              stats.rhMissingCnpsCount > 0 || stats.rhAcsState === 'EXPIREE'
+                ? 'Urgent'
+                : `J-${stats.rhCnpsDueDays}`,
+            module: 'paie',
+            subTab: 'declarations',
           },
         ];
+      }
       case 'controleur':
         return [
           {
@@ -1080,37 +1322,140 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             ],
           },
         ];
-      case 'rh':
+      case 'rh': {
+        const acsBadge =
+          stats?.rhAcsState === 'VALIDE'
+            ? 'Valide'
+            : stats?.rhAcsState === 'EXPIREE'
+              ? 'Expirée'
+              : stats?.rhAcsState === 'BIENTOT_EXPIREE'
+                ? 'À renouveler'
+                : 'À saisir';
+        const acsDot: 'green' | 'red' | 'amber' =
+          stats?.rhAcsState === 'VALIDE'
+            ? 'green'
+            : stats?.rhAcsState === 'EXPIREE'
+              ? 'red'
+              : 'amber';
         return [
           {
             number: '1',
             title: 'Paie & Personnel',
             items: [
-              { label: 'Salariés & Bulletins', hint: 'Brut, CNSS/CNPS, IRPP, Net', icon: <Users2 className="w-4 h-4 text-pink-600" />, module: 'paie' },
+              {
+                label: 'Salaires & Bulletins',
+                hint: 'Brut, CNPS / CAC / IRPP, Net & Art. 69',
+                icon: <Users2 className="w-4 h-4 text-pink-600" />,
+                module: 'paie',
+                subTab: 'bulletins',
+                badge: stats && stats.draftBulletinsCount > 0 ? `${stats.draftBulletinsCount} brouillon` : undefined,
+              },
+              {
+                label: 'Registre du personnel',
+                hint: 'Entrées, sorties, matricules & N° CNPS',
+                icon: <Users className="w-4 h-4 text-blue-600" />,
+                module: 'paie',
+                subTab: 'employes',
+                badge: stats ? `${stats.activeEmployeesCount} actif${stats.activeEmployeesCount > 1 ? 's' : ''}` : undefined,
+              },
+              {
+                label: 'Congés & Absences',
+                hint: 'Soldes acquis/pris, congés & présences',
+                icon: <Calendar className="w-4 h-4 text-teal-600" />,
+                module: 'paie',
+                subTab: 'conges',
+                badge: stats && stats.rhTotalCongesRestants > 0 ? `${stats.rhTotalCongesRestants} j` : undefined,
+              },
             ],
           },
           {
             number: '2',
-            title: 'Obligations sociales',
+            title: 'Obligations sociales & fiscales',
             items: [
-              { label: 'Calendrier social & fiscal', hint: 'Échéances CNSS / retenues', icon: <Calendar className="w-4 h-4 text-amber-600" />, module: 'fiscalite', subTab: 10 },
+              {
+                label: 'Déclarations mensuelles',
+                hint: 'Bordereaux CNPS, DGI (IRPP + CAC), CFC & FNE',
+                icon: <FileSpreadsheet className="w-4 h-4 text-amber-600" />,
+                module: 'paie',
+                subTab: 'declarations',
+                statusDot: stats && stats.rhCnpsDueDays <= 5 ? 'red' : 'amber',
+                badge: stats ? `J-${stats.rhCnpsDueDays}` : undefined,
+              },
+              {
+                label: 'Attestation de Conformité Sociale (ACS)',
+                hint: 'Statut CNPS, QR code & renouvellement',
+                icon: <ShieldCheck className="w-4 h-4 text-emerald-600" />,
+                module: 'paie',
+                subTab: 'declarations',
+                statusDot: acsDot,
+                badge: acsBadge,
+              },
+              {
+                label: 'Calendrier social & fiscal',
+                hint: 'Échéances CNPS, IRPP, CFC & FNE (15 du mois)',
+                icon: <FileClock className="w-4 h-4 text-orange-600" />,
+                module: 'fiscalite',
+                subTab: 10,
+              },
             ],
           },
           {
             number: '3',
-            title: 'Archives RH',
+            title: 'Administration RH & Archives',
             items: [
-              { label: 'GED Bulletins & Contrats', hint: 'Dossiers du personnel', icon: <FolderOpen className="w-4 h-4 text-violet-600" />, module: 'documents', badge: gedBadge },
+              {
+                label: 'Attestations & Certificats',
+                hint: 'Certificat de travail, salaire & solde tout compte',
+                icon: <Award className="w-4 h-4 text-violet-600" />,
+                module: 'paie',
+                subTab: 'contrats',
+              },
+              {
+                label: 'Dossiers du personnel & Contrats',
+                hint: 'CDI / CDD, CNI, CNPS, avenants & échéances',
+                icon: <Briefcase className="w-4 h-4 text-indigo-600" />,
+                module: 'paie',
+                subTab: 'contrats',
+                badge: stats && stats.rhExpiringContractsCount > 0 ? `${stats.rhExpiringContractsCount} alerte` : undefined,
+              },
+              {
+                label: 'GED Bulletins & Contrats',
+                hint: 'Pièces RH & justificatifs archivés',
+                icon: <FolderOpen className="w-4 h-4 text-rose-600" />,
+                module: 'documents',
+                badge: gedBadge,
+              },
             ],
           },
           {
             number: '4',
-            title: 'Contrôle paie',
+            title: 'Contrôle & Pilotage RH',
             items: [
-              { label: 'Vérifier les écritures SA', hint: 'Comptes 661 / 422 / 431', icon: <BookOpenCheck className="w-4 h-4 text-indigo-600" />, module: 'accounting', subTab: 'journaux' },
+              {
+                label: 'Vérifier les écritures SA',
+                hint: 'Paie comptabilisée, contrôle comptes 661 / 421 / 431',
+                icon: <BookOpenCheck className="w-4 h-4 text-indigo-600" />,
+                module: 'accounting',
+                subTab: 'journaux',
+              },
+              {
+                label: 'Tableau de bord social',
+                hint: 'Masse salariale, coût employeur & congés',
+                icon: <BarChart3 className="w-4 h-4 text-blue-600" />,
+                module: 'paie',
+                subTab: 'bulletins',
+              },
+              {
+                label: 'Audit conformité Code du travail',
+                hint: 'Barèmes CNPS/IRPP, affichages & registres',
+                icon: <ClipboardCheck className="w-4 h-4 text-slate-700" />,
+                module: 'paie',
+                subTab: 'parametres',
+              },
             ],
           },
         ];
+      }
       case 'admin':
         return [
           {
@@ -1179,14 +1524,28 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
     }
   })();
 
-  const getTaskActionMeta = (task: WorkPosteTask): { primaryLabel: string; canIgnore: boolean; isBulkInvoices: boolean } => {
-    if (task.id.includes('bad-dates')) return { primaryLabel: 'Corriger', canIgnore: false, isBulkInvoices: false };
-    if (task.id.includes('anom') && /doublon/i.test(task.title)) return { primaryLabel: 'Comparer', canIgnore: true, isBulkInvoices: false };
+  const getTaskActionMeta = (
+    task: WorkPosteTask,
+  ): { primaryLabel: string; canIgnore: boolean; isBulkInvoices: boolean; isBulkBulletins: boolean } => {
+    if (task.id.includes('bad-dates')) return { primaryLabel: 'Corriger', canIgnore: false, isBulkInvoices: false, isBulkBulletins: false };
+    if (task.id.includes('anom') && /doublon/i.test(task.title)) return { primaryLabel: 'Comparer', canIgnore: true, isBulkInvoices: false, isBulkBulletins: false };
     if (task.id === 'cpt-draft-invoices' || task.id === 'com-draft-sales') {
-      return { primaryLabel: 'Voir le détail', canIgnore: false, isBulkInvoices: true };
+      return { primaryLabel: 'Voir le détail', canIgnore: false, isBulkInvoices: true, isBulkBulletins: false };
     }
-    if (task.id === 'cpt-ged-unlinked') return { primaryLabel: 'Ranger les pièces', canIgnore: false, isBulkInvoices: false };
-    return { primaryLabel: 'Ouvrir', canIgnore: true, isBulkInvoices: false };
+    if (task.id === 'rh-draft-bulletins') {
+      return { primaryLabel: 'Voir les bulletins', canIgnore: false, isBulkInvoices: false, isBulkBulletins: true };
+    }
+    if (task.id === 'rh-cnps-irpp-due') {
+      return { primaryLabel: 'Déclarer / Exporter', canIgnore: true, isBulkInvoices: false, isBulkBulletins: false };
+    }
+    if (task.id === 'rh-missing-cnps' || task.id.startsWith('rh-cdd-') || task.id === 'rh-acs-expired') {
+      return { primaryLabel: 'Corriger', canIgnore: false, isBulkInvoices: false, isBulkBulletins: false };
+    }
+    if (task.id === 'rh-payment-proof-art69') {
+      return { primaryLabel: 'Télécharger PDF', canIgnore: true, isBulkInvoices: false, isBulkBulletins: false };
+    }
+    if (task.id === 'cpt-ged-unlinked') return { primaryLabel: 'Ranger les pièces', canIgnore: false, isBulkInvoices: false, isBulkBulletins: false };
+    return { primaryLabel: 'Ouvrir', canIgnore: true, isBulkInvoices: false, isBulkBulletins: false };
   };
 
   const indicatorToneClasses: Record<CapIndicator['tone'], { badge: string; value: string }> = {
@@ -1286,18 +1645,29 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
         </div>
       </div>
 
-      {/* ── B. Bandeau « Cap du jour » (1 seule ligne de synthèse — 3 indicateurs max) ── */}
+      {/* ── B. Bandeau « Cap du jour » (1 seule ligne de synthèse — 3 ou 4 indicateurs RH) ── */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-100">
-            {[0, 1, 2].map((i) => (
+          <div
+            className={`grid grid-cols-1 ${
+              activePoste === 'rh' ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'
+            } divide-y md:divide-y-0 md:divide-x divide-slate-100`}
+          >
+            {(activePoste === 'rh' ? [0, 1, 2, 3] : [0, 1, 2]).map((i) => (
               <div key={i} className="p-4 h-20 animate-pulse bg-slate-50/40" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/80">
+          <div
+            className={`grid grid-cols-1 ${
+              capIndicators.length === 4 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'
+            } divide-y md:divide-y-0 md:divide-x divide-slate-200/80`}
+          >
             {capIndicators.map((ind, idx) => {
               const style = indicatorToneClasses[ind.tone];
+              const badgeText =
+                ind.badgeLabel ||
+                (ind.tone === 'red' ? 'Critique' : ind.tone === 'amber' ? 'À vérifier' : ind.tone === 'green' ? 'OK' : undefined);
               return (
                 <button
                   key={idx}
@@ -1313,9 +1683,9 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                       <span className={`text-base sm:text-lg font-black font-mono tabular-nums ${style.value}`}>
                         {ind.value}
                       </span>
-                      {(ind.tone === 'red' || ind.tone === 'amber' || ind.tone === 'green') && (
+                      {badgeText && (
                         <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${style.badge}`}>
-                          {ind.tone === 'red' ? 'Critique' : ind.tone === 'amber' ? 'À vérifier' : 'OK'}
+                          {badgeText}
                         </span>
                       )}
                     </div>
@@ -1423,7 +1793,11 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             {urgentTasks.length === 0 ? (
               <div className="px-5 py-4 flex items-center gap-3 text-xs font-semibold text-emerald-800 bg-emerald-50/40">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Aucune anomalie bloquante — votre comptabilité est sécurisée pour saisir et valider.</span>
+                <span>
+                  {activePoste === 'rh'
+                    ? 'Aucune anomalie RH bloquante — vos dossiers salariés, contrats et bulletins sont conformes.'
+                    : 'Aucune anomalie bloquante — votre comptabilité est sécurisée pour saisir et valider.'}
+                </span>
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -1504,14 +1878,20 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                 </h3>
               </div>
               <span className="text-[11px] font-bold text-slate-600">
-                Brouillons & pièces en attente
+                {activePoste === 'rh'
+                  ? 'Bulletins, déclarations & demandes en attente'
+                  : 'Brouillons & pièces en attente'}
               </span>
             </div>
 
             {toValidateTasks.length === 0 ? (
               <div className="px-5 py-4 flex items-center gap-3 text-xs font-semibold text-emerald-800 bg-emerald-50/40">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Aucun brouillon ni justificatif en attente de validation.</span>
+                <span>
+                  {activePoste === 'rh'
+                    ? 'Aucun bulletin en brouillon ni obligation RH en attente de validation.'
+                    : 'Aucun brouillon ni justificatif en attente de validation.'}
+                </span>
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -1586,6 +1966,21 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                             <span>Tout valider</span>
                           </button>
                         )}
+                        {meta.isBulkBulletins && stats && stats.rhDraftBulletinIds.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={validatingAllBulletins}
+                            onClick={handleValidateAllDraftBulletins}
+                            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors disabled:opacity-60"
+                          >
+                            {validatingAllBulletins ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Check className="w-3 h-3" />
+                            )}
+                            <span>Tout valider</span>
+                          </button>
+                        )}
                         <span className="px-3 py-1.5 rounded-xl bg-[#EEF4FF] group-hover:bg-[#2563EB] text-[#2563EB] group-hover:text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors">
                           <span>{meta.primaryLabel}</span>
                           <ArrowRight className="w-3 h-3" />
@@ -1608,7 +2003,15 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                 </h3>
               </div>
               <span className="text-[11px] font-bold text-blue-900">
-                Écritures saisies aujourd’hui : <strong>{stats?.entriesTodayCount ?? 0}</strong>
+                {activePoste === 'rh' ? (
+                  <>
+                    Bulletins du mois : <strong>{stats?.rhMonthBulletinsCount ?? 0}</strong>
+                  </>
+                ) : (
+                  <>
+                    Écritures saisies aujourd’hui : <strong>{stats?.entriesTodayCount ?? 0}</strong>
+                  </>
+                )}
               </span>
             </div>
 
@@ -1627,53 +2030,139 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate(primaryCfg.productionSecondary.module, primaryCfg.productionSecondary.subTab)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 text-xs font-bold inline-flex items-center gap-2 transition-colors"
                 >
-                  <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                  {activePoste === 'rh' ? (
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                  )}
                   <span>{primaryCfg.productionSecondary.label}</span>
                 </button>
+                {activePoste === 'rh' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('paie', 'employes')}
+                      className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <UserPlus className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Enregistrer un nouvel employé</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('paie', 'contrats')}
+                      className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <Briefcase className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Traiter une entrée / sortie</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('paie', 'contrats')}
+                      className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <FileBadge className="w-3.5 h-3.5 text-violet-600" />
+                      <span>Générer une attestation</span>
+                    </button>
+                  </>
+                )}
               </div>
 
-              {/* Dernières opérations compactes */}
-              {stats && stats.recentOps.length > 0 && (
+              {/* Dernières activités RH (poste RH) OU Dernières opérations comptables (autres postes) */}
+              {activePoste === 'rh' ? (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                     <Clock className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Dernières opérations</span>
+                    <span>Dernières activités RH</span>
                   </div>
-                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 overflow-hidden">
-                    {stats.recentOps.map((op) => {
-                      const isDraft = /brouill/i.test(op.status);
-                      return (
-                        <button
-                          key={op.id}
-                          type="button"
-                          onClick={() => onNavigate(op.module, op.subTab)}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-[#F8FAFF] transition-colors flex items-center justify-between gap-3 group"
-                        >
-                          <div className="min-w-0 flex items-center gap-2">
-                            <span className="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 shrink-0">
-                              {op.ref}
-                            </span>
-                            <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700 truncate">
-                              {op.label}
-                            </span>
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                                isDraft ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'
-                              }`}
-                            >
-                              {op.status}
-                            </span>
-                          </div>
-                          <span className="text-xs font-mono font-extrabold text-slate-800 shrink-0">
-                            {fmt(op.amount)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {stats && stats.rhRecentActivities.length > 0 ? (
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 overflow-hidden">
+                      {stats.rhRecentActivities.map((act) => {
+                        const toneCls =
+                          act.statusTone === 'green'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : act.statusTone === 'amber'
+                              ? 'bg-amber-50 text-amber-800'
+                              : act.statusTone === 'rose'
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-blue-50 text-blue-700';
+                        return (
+                          <button
+                            key={act.id}
+                            type="button"
+                            onClick={() => onNavigate(act.module, act.subTab)}
+                            className="w-full text-left px-3.5 py-2.5 hover:bg-[#F8FAFF] transition-colors flex items-center justify-between gap-3 group"
+                          >
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span className="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 shrink-0">
+                                {act.badge}
+                              </span>
+                              <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700 truncate">
+                                {act.label}
+                              </span>
+                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${toneCls}`}>
+                                {act.status}
+                              </span>
+                            </div>
+                            {act.meta && (
+                              <span className="text-xs font-mono font-extrabold text-slate-700 shrink-0">
+                                {act.meta}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 px-4 py-3 text-xs text-slate-600 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>Aucune activité RH récente — créez un salarié ou générez les bulletins du mois.</span>
+                    </div>
+                  )}
                 </div>
+              ) : (
+                stats &&
+                stats.recentOps.length > 0 && (
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                      <Clock className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Dernières opérations</span>
+                    </div>
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 overflow-hidden">
+                      {stats.recentOps.map((op) => {
+                        const isDraft = /brouill/i.test(op.status);
+                        return (
+                          <button
+                            key={op.id}
+                            type="button"
+                            onClick={() => onNavigate(op.module, op.subTab)}
+                            className="w-full text-left px-3.5 py-2.5 hover:bg-[#F8FAFF] transition-colors flex items-center justify-between gap-3 group"
+                          >
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span className="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 shrink-0">
+                                {op.ref}
+                              </span>
+                              <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700 truncate">
+                                {op.label}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                  isDraft ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'
+                                }`}
+                              >
+                                {op.status}
+                              </span>
+                            </div>
+                            <span className="text-xs font-mono font-extrabold text-slate-800 shrink-0">
+                              {fmt(op.amount)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )
               )}
             </div>
           </section>
@@ -1818,9 +2307,13 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
                 <Bot className="w-5 h-5 text-white" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-black tracking-tight">Agent IA Expert SYSCOHADA</div>
+                <div className="text-xs font-black tracking-tight">
+                  {activePoste === 'rh' ? 'Agent IA Expert RH & Paie Cameroun' : 'Agent IA Expert SYSCOHADA'}
+                </div>
                 <div className="text-[11px] text-violet-100 font-medium truncate">
-                  Audit balance, écritures assistées & rapports PDF / Excel
+                  {activePoste === 'rh'
+                    ? 'Audit bulletins, CNPS / IRPP, contrats & Code du travail'
+                    : 'Audit balance, écritures assistées & rapports PDF / Excel'}
                 </div>
               </div>
             </div>
@@ -1834,11 +2327,13 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
         <div className="flex items-center gap-6 flex-wrap">
           <div className="space-y-1">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              4. Fin de journée — Avancement
+              {activePoste === 'rh' ? '4. Fin de journée RH — Avancement' : '4. Fin de journée — Avancement'}
             </div>
             <div className="flex items-center gap-3">
               <span className="text-sm font-black text-slate-900">
-                {doneCount} / {totalTasks} tâche{totalTasks > 1 ? 's' : ''}
+                {activePoste === 'rh'
+                  ? `Tâches RH : ${doneCount} / ${totalTasks}`
+                  : `${doneCount} / ${totalTasks} tâche${totalTasks > 1 ? 's' : ''}`}
               </span>
               <div className="w-28 h-2 rounded-full bg-slate-100 overflow-hidden">
                 <div
@@ -1851,26 +2346,98 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
 
           <div className="h-8 w-px bg-slate-200 hidden sm:block" />
 
-          <button
-            type="button"
-            onClick={() => onNavigate('accounting', 'balance')}
-            className="text-left group"
-          >
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              Balance équilibrée
+          {activePoste === 'rh' ? (
+            <div className="flex items-center gap-5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => onNavigate('paie', 'bulletins')}
+                className="text-left group"
+              >
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Bulletins du mois
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  {stats && stats.draftBulletinsCount === 0 && stats.rhMonthBulletinsCount > 0 ? (
+                    <span className="text-xs font-extrabold text-emerald-700 inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Validés ({stats.rhMonthBulletinsCount})
+                    </span>
+                  ) : (
+                    <span className="text-xs font-extrabold text-amber-800 group-hover:underline inline-flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5" />{' '}
+                      {stats && stats.draftBulletinsCount > 0
+                        ? `${stats.draftBulletinsCount} brouillon(s)`
+                        : 'En préparation'}
+                    </span>
+                  )}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('paie', 'declarations')}
+                className="text-left group"
+              >
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  CNPS &amp; IRPP du mois
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <span
+                    className={`text-xs font-extrabold group-hover:underline inline-flex items-center gap-1 ${
+                      stats && (stats.rhCnpsDueDays <= 5 || stats.rhAcsState === 'EXPIREE')
+                        ? 'text-rose-700'
+                        : 'text-amber-800'
+                    }`}
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" /> À déclarer avant le {stats?.rhCnpsDueLabel || '15'} (J-{stats?.rhCnpsDueDays ?? 0})
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('paie', 'conges')}
+                className="text-left group"
+              >
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Congés &amp; dossiers
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  {stats && stats.rhMissingCnpsCount === 0 && stats.rhExpiringContractsCount === 0 ? (
+                    <span className="text-xs font-extrabold text-emerald-700 inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> À jour ({stats.rhTotalCongesRestants} j acquis)
+                    </span>
+                  ) : (
+                    <span className="text-xs font-extrabold text-rose-700 group-hover:underline inline-flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5" />{' '}
+                      {stats?.rhMissingCnpsCount ? `${stats.rhMissingCnpsCount} CNPS` : ''}{' '}
+                      {stats?.rhExpiringContractsCount ? `${stats.rhExpiringContractsCount} CDD` : ''}
+                    </span>
+                  )}
+                </div>
+              </button>
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5">
-              {stats?.balanceBalanced ? (
-                <span className="text-xs font-extrabold text-emerald-700 inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Oui (Débit = Crédit)
-                </span>
-              ) : (
-                <span className="text-xs font-extrabold text-rose-700 group-hover:underline inline-flex items-center gap-1">
-                  <AlertTriangle className="w-3.5 h-3.5" /> Non (écart {fmt(stats?.balanceGap || 0)})
-                </span>
-              )}
-            </div>
-          </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate('accounting', 'balance')}
+              className="text-left group"
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                Balance équilibrée
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                {stats?.balanceBalanced ? (
+                  <span className="text-xs font-extrabold text-emerald-700 inline-flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Oui (Débit = Crédit)
+                  </span>
+                ) : (
+                  <span className="text-xs font-extrabold text-rose-700 group-hover:underline inline-flex items-center gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Non (écart {fmt(stats?.balanceGap || 0)})
+                  </span>
+                )}
+              </div>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
@@ -1878,7 +2445,9 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Journée clôturée à {dayClosedAt}</span>
+                <span>
+                  {activePoste === 'rh' ? `Journée RH clôturée à ${dayClosedAt}` : `Journée clôturée à ${dayClosedAt}`}
+                </span>
               </span>
               <button
                 type="button"
@@ -1895,8 +2464,12 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
               onClick={handleToggleCloseDay}
               title={
                 canCloseDay
-                  ? 'Valider et clôturer votre journée de travail'
-                  : 'Corrigez ou vérifiez les anomalies critiques avant de clôturer votre journée'
+                  ? activePoste === 'rh'
+                    ? 'Valider et clôturer votre journée RH'
+                    : 'Valider et clôturer votre journée de travail'
+                  : activePoste === 'rh'
+                    ? 'Traitez les urgences RH bloquantes (contrat expiré, N° CNPS, ACS ou échéance) avant de clôturer'
+                    : 'Corrigez ou vérifiez les anomalies critiques avant de clôturer votre journée'
               }
               className={`px-4 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition-all ${
                 canCloseDay
@@ -1905,7 +2478,7 @@ export const PosteWorkspaceModule: React.FC<PosteWorkspaceModuleProps> = ({
               }`}
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Clôturer ma journée</span>
+              <span>{activePoste === 'rh' ? 'Clôturer ma journée RH' : 'Clôturer ma journée'}</span>
             </button>
           )}
         </div>

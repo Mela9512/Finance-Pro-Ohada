@@ -468,6 +468,14 @@ export async function fetchWorkPosteTasks(company?: {
   address?: string;
   currency?: string;
   isExerciceClosed?: boolean;
+  acsStatus?: {
+    reference?: string;
+    cnpsEmployerNumber?: string;
+    issueDate?: string;
+    validUntil?: string;
+    qrVerificationUrl?: string;
+    notes?: string;
+  } | null;
 }): Promise<WorkPosteTasksMap> {
   const cur = company?.currency || 'FCFA';
   const today = new Date().toISOString().substring(0, 10);
@@ -716,7 +724,7 @@ export async function fetchWorkPosteTasks(company?: {
     });
   }
 
-  // ── 4. Paie & Ressources Humaines (RH) ────────────────────────────────────
+  // ── 4. Paie & Ressources Humaines (RH — Code du travail Cameroun) ─────────
   const activeEmployees = employees.filter((e) => e.statut === 'ACTIF' || !e.statut);
   const draftBulletins = bulletins.filter((b) => b.status === 'BROUILLON');
   const currentMonthBulletins = bulletins.filter(
@@ -724,32 +732,173 @@ export async function fetchWorkPosteTasks(company?: {
   );
   const employeesWithBulletin = new Set(currentMonthBulletins.map((b) => b.employeeId));
   const missingBulletinsCount = activeEmployees.filter((e) => !employeesWithBulletin.has(e.id)).length;
+  const validatedUnpaidBulletins = currentMonthBulletins.filter((b) => b.status === 'VALIDE');
 
+  // Urgences RH bloquantes
+  const expiringSoonCdd = activeEmployees.filter((e) => {
+    if (e.typeContrat !== 'CDD' || !e.dateFinContrat) return false;
+    const endMs = new Date(e.dateFinContrat).getTime();
+    if (Number.isNaN(endMs)) return false;
+    const diffDays = Math.ceil((endMs - now.getTime()) / (1000 * 60 * 60 * 24));
+    return diffDays <= 15;
+  });
+  expiringSoonCdd.slice(0, 3).forEach((e) => {
+    const endMs = new Date(e.dateFinContrat!).getTime();
+    const diffDays = Math.ceil((endMs - now.getTime()) / (1000 * 60 * 60 * 24));
+    result.rh.push({
+      id: `rh-cdd-${e.id}`,
+      title:
+        diffDays < 0
+          ? `Contrat CDD expiré — ${e.nom}`
+          : `Contrat CDD expirant dans ${diffDays} j — ${e.nom}`,
+      detail:
+        diffDays < 0
+          ? `Échéance dépassée (${e.dateFinContrat}) : renouvelez le contrat ou établissez le certificat de travail (Art. 44).`
+          : `Fin prévue le ${e.dateFinContrat} — préparez le renouvellement ou le dossier de sortie.`,
+      severity: 'critical',
+      module: 'paie',
+      subTab: 'contrats',
+    });
+  });
+
+  const missingCnpsEmployees = activeEmployees.filter((e) => !e.numeroCNSS || !String(e.numeroCNSS).trim());
+  if (missingCnpsEmployees.length > 0) {
+    result.rh.push({
+      id: 'rh-missing-cnps',
+      title: `${missingCnpsEmployees.length} salarié(s) sans numéro CNPS`,
+      detail: `${missingCnpsEmployees.slice(0, 2).map((e) => e.nom).join(', ')} — immatriculation CNPS obligatoire avant la déclaration mensuelle.`,
+      severity: 'critical',
+      module: 'paie',
+      subTab: 'employes',
+    });
+  }
+
+  const badBulletins = currentMonthBulletins.filter(
+    (b) => Number(b.net ?? 0) < 0 || Number(b.brut ?? 0) <= 0 || Number(b.irpp ?? 0) < 0,
+  );
+  if (badBulletins.length > 0) {
+    result.rh.push({
+      id: 'rh-inconsistent-bulletins',
+      title: `${badBulletins.length} bulletin(s) avec calcul ou IRPP incohérent`,
+      detail: 'Vérifiez les retenues CNPS, IRPP, CAC et le net à payer avant validation.',
+      severity: 'critical',
+      module: 'paie',
+      subTab: 'bulletins',
+    });
+  }
+
+  const acsValidUntil = company?.acsStatus?.validUntil;
+  const acsDaysLeft = acsValidUntil
+    ? Math.ceil((new Date(acsValidUntil).getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+    : null;
+  if (acsDaysLeft !== null && acsDaysLeft < 0) {
+    result.rh.push({
+      id: 'rh-acs-expired',
+      title: 'Attestation de Conformité Sociale (ACS CNPS) expirée',
+      detail: `Expirée le ${acsValidUntil} — renouvelez l’ACS en ligne sur le portail CNPS.`,
+      severity: 'critical',
+      module: 'paie',
+      subTab: 'declarations',
+    });
+  }
+
+  // À valider aujourd'hui (RH)
   if (draftBulletins.length > 0) {
     result.rh.push({
       id: 'rh-draft-bulletins',
-      title: `${draftBulletins.length} bulletin(s) de paie en brouillon`,
-      detail: 'Validez les bulletins pour comptabiliser le journal des salaires (SA).',
+      title: `${draftBulletins.length} bulletin(s) en brouillon à valider`,
+      detail: 'Validez les bulletins pour finaliser la paie du mois et générer les écritures de salaires (SA).',
       severity: 'warning',
       module: 'paie',
+      subTab: 'bulletins',
     });
   }
   if (missingBulletinsCount > 0) {
     result.rh.push({
       id: 'rh-missing-bulletins',
       title: `${missingBulletinsCount} salarié(s) sans bulletin ce mois`,
-      detail: `Période ${now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} — générez la paie du mois.`,
+      detail: `Période ${now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} — générez la paie mensuelle obligatoire (Art. 69).`,
       severity: 'warning',
       module: 'paie',
+      subTab: 'bulletins',
     });
   }
-  if (activeEmployees.length === 0) {
+  if (validatedUnpaidBulletins.length > 0) {
+    result.rh.push({
+      id: 'rh-unpaid-bulletins',
+      title: `${validatedUnpaidBulletins.length} bulletin(s) validé(s) à marquer payés`,
+      detail: 'Confirmez le règlement des salaires et imprimez le justificatif de paiement (Art. 69(1)).',
+      severity: 'warning',
+      module: 'paie',
+      subTab: 'bulletins',
+    });
+  }
+
+  if (activeEmployees.length > 0) {
+    const dayOfMonth = now.getDate();
+    const isCnpsUrgent = dayOfMonth >= 10 && dayOfMonth <= 15;
+    const nextDueMonth = dayOfMonth <= 15 ? now : new Date(currentYear, currentMonth, 15);
+    const dueLabel = `15 ${nextDueMonth.toLocaleDateString('fr-FR', { month: 'long' })}`;
+    result.rh.push({
+      id: 'rh-cnps-irpp-due',
+      title: `Déclarations CNPS, IRPP + CAC & CFC/FNE avant le ${dueLabel}`,
+      detail: 'Exportez l’état mensuel CNPS et le DIPE (IRPP, CAC, CFC 1 %+1,5 %, FNE 1 %) avant l’échéance légale du 15.',
+      severity: isCnpsUrgent ? 'critical' : 'warning',
+      module: 'paie',
+      subTab: 'declarations',
+    });
+
+    if (!acsValidUntil) {
+      result.rh.push({
+        id: 'rh-acs-setup',
+        title: 'Renseigner l’Attestation de Conformité Sociale (ACS CNPS)',
+        detail: 'Enregistrez votre N° employeur CNPS et la date de validité de l’ACS pour suivre son renouvellement.',
+        severity: 'warning',
+        module: 'paie',
+        subTab: 'declarations',
+      });
+    } else if (acsDaysLeft !== null && acsDaysLeft >= 0 && acsDaysLeft <= 10) {
+      result.rh.push({
+        id: 'rh-acs-soon',
+        title: `ACS CNPS expire dans ${acsDaysLeft} jour(s)`,
+        detail: `Valable jusqu’au ${acsValidUntil} — anticipez le renouvellement (3 000 FCFA sur télé-déclaration CNPS).`,
+        severity: 'warning',
+        module: 'paie',
+        subTab: 'declarations',
+      });
+    }
+
+    if (currentMonthBulletins.length > 0) {
+      result.rh.push({
+        id: 'rh-payment-proof-art69',
+        title: 'Archiver le justificatif de paiement des salaires (Art. 69)',
+        detail: 'Téléchargez la feuille d’émargement signée par les salariés à conserver pour l’Inspection du travail.',
+        severity: 'info',
+        module: 'paie',
+        subTab: 'bulletins',
+      });
+    }
+
+    const totalCongesRestants = activeEmployees.reduce(
+      (s, e) => s + Math.max(0, Number(e.congesAcquis ?? 0) - Number(e.congesPris ?? 0)),
+      0,
+    );
+    result.rh.push({
+      id: 'rh-conges-check',
+      title: `Contrôler les soldes de congés & absences (${totalCongesRestants} j acquis)`,
+      detail: 'Vérifiez les départs en congés, absences et reprises d’ancienneté du personnel.',
+      severity: 'info',
+      module: 'paie',
+      subTab: 'conges',
+    });
+  } else {
     result.rh.push({
       id: 'rh-no-emp',
       title: 'Configurer le registre du personnel',
-      detail: 'Ajoutez vos salariés (matricule, salaire base, CNSS/CNPS) pour lancer la paie.',
+      detail: 'Ajoutez vos salariés (matricule, salaire de base, CNPS, contrat) pour démarrer la paie.',
       severity: 'info',
       module: 'paie',
+      subTab: 'employes',
     });
   }
 
