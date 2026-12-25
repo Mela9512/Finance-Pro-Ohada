@@ -84,12 +84,74 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
 };
 
 interface NavHistoryEntry {
+  poste: WorkPosteId;
   module: ModuleId;
   subTab?: any;
 }
 
-function buildAppHistoryUrl(module: ModuleId, subTab?: any): string {
+const MODULE_TO_MENU_PREFIXES: Record<ModuleId, string[]> = {
+  workspace: ['workspace'],
+  dashboard: ['dashboard'],
+  'financial-analysis': ['financial-analysis'],
+  budget: ['budget'],
+  'business-plan': ['business-plan'],
+  accounting: ['accounting'],
+  treasury: ['treasury-accounts', 'treasury-reconciliation', 'treasury-forecast'],
+  fiscalite: ['fiscalite-declarations', 'fiscalite-tva', 'fiscalite-calendar'],
+  clients: ['clients'],
+  suppliers: ['suppliers'],
+  commandes: ['commandes'],
+  invoicing: ['invoicing'],
+  reports: ['accounting', 'audit'],
+  stocks: ['stocks'],
+  immobilisations: ['immobilisations'],
+  paie: ['paie', 'paie-employes', 'paie-conges', 'paie-contrats', 'paie-declarations'],
+  documents: ['documents'],
+  ai: ['ai'],
+  audit: ['audit'],
+  admin: ['admin-settings'],
+  auth: ['auth-users', 'auth-security'],
+};
+
+const PRIMARY_POSTE_FOR_MODULE: Partial<Record<ModuleId, WorkPosteId>> = {
+  paie: 'rh',
+  admin: 'admin',
+  auth: 'admin',
+  accounting: 'comptable',
+  reports: 'comptable',
+  treasury: 'tresorier',
+  fiscalite: 'fiscaliste',
+  invoicing: 'commercial',
+  clients: 'commercial',
+  commandes: 'commercial',
+  stocks: 'stocks',
+  immobilisations: 'stocks',
+  suppliers: 'stocks',
+  budget: 'controleur',
+  'business-plan': 'controleur',
+  dashboard: 'dirigeant',
+  'financial-analysis': 'dirigeant',
+  audit: 'cabinet',
+};
+
+function posteOwnsModule(posteId: WorkPosteId, module: ModuleId): boolean {
+  if (module === 'workspace' || module === 'documents' || module === 'ai') return true;
+  const cfg = getWorkPosteConfig(posteId);
+  const allowedKeys = MODULE_TO_MENU_PREFIXES[module] || [];
+  return allowedKeys.some((key) => cfg.menuItemKeys.includes(key as any));
+}
+
+function resolvePosteForModule(module: ModuleId, currentPoste: WorkPosteId): WorkPosteId {
+  if (posteOwnsModule(currentPoste, module)) return currentPoste;
+  const preferred = PRIMARY_POSTE_FOR_MODULE[module];
+  if (preferred) return preferred;
+  const fallback = WORK_POSTES.find((p) => posteOwnsModule(p.id, module));
+  return fallback ? fallback.id : currentPoste;
+}
+
+function buildAppHistoryUrl(module: ModuleId, subTab?: any, poste?: WorkPosteId): string {
   const params = new URLSearchParams();
+  if (poste) params.set('p', poste);
   params.set('m', module);
   if (subTab !== undefined && subTab !== null && subTab !== '') {
     params.set('t', String(subTab));
@@ -103,14 +165,22 @@ const AppShell: React.FC = () => {
   const [activeModule, setActiveModule] = useState<ModuleId>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultModule);
   const [activeSubTab, setActiveSubTab] = useState<any>(() => getWorkPosteConfig(loadSavedWorkPoste()).defaultSubTab);
   const [navHistory, setNavHistory] = useState<NavHistoryEntry[]>(() => {
-    const cfg = getWorkPosteConfig(loadSavedWorkPoste());
-    return [{ module: cfg.defaultModule, subTab: cfg.defaultSubTab }];
+    const initialPoste = loadSavedWorkPoste();
+    const cfg = getWorkPosteConfig(initialPoste);
+    return [{ poste: initialPoste, module: cfg.defaultModule, subTab: cfg.defaultSubTab }];
   });
   const [navIndex, setNavIndex] = useState<number>(0);
+  const activePosteRef = useRef<WorkPosteId>(activePoste);
+  activePosteRef.current = activePoste;
   const navHistoryRef = useRef<NavHistoryEntry[]>(navHistory);
   const navIndexRef = useRef<number>(navIndex);
   navHistoryRef.current = navHistory;
   navIndexRef.current = navIndex;
+  const [pendingNavTarget, setPendingNavTarget] = useState<{
+    module: ModuleId;
+    subTab?: any;
+    historyIndex?: number;
+  } | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [posteTasks, setPosteTasks] = useState<WorkPosteTasksMap>(EMPTY_POSTE_TASKS);
   const [posteHolders, setPosteHolders] = useState<PosteHoldersMap>(() =>
@@ -385,82 +455,131 @@ const AppShell: React.FC = () => {
     };
   }, [company?.id, company?.isOnboarded, company?.rccm, company?.nif, company?.currency, company?.isExerciceClosed, activeYear, refreshNonce]);
 
-  const navigateTo = useCallback((module: ModuleId, subTab?: any) => {
-    setActiveModule(module);
-    setActiveSubTab(subTab);
+  const posteKeysStatusRef = useRef(posteKeysStatus);
+  posteKeysStatusRef.current = posteKeysStatus;
+  const unlockedPosteRef = useRef(unlockedPoste);
+  unlockedPosteRef.current = unlockedPoste;
 
-    const history = navHistoryRef.current;
-    const idx = navIndexRef.current;
-    const current = history[idx];
-    if (current && current.module === module && current.subTab === subTab) {
-      return;
-    }
+  const commitPosteChange = useCallback(
+    (nextPoste: WorkPosteId, unlockedByKey = false) => {
+      activePosteRef.current = nextPoste;
+      setActivePoste(nextPoste);
+      saveWorkPoste(nextPoste);
+      if (unlockedByKey) {
+        unlockedPosteRef.current = nextPoste;
+        setUnlockedPoste(nextPoste);
+        saveUnlockedPosteForSession(companyRef.current?.id, user?.id, nextPoste);
+      } else if (unlockedPosteRef.current && unlockedPosteRef.current !== nextPoste) {
+        unlockedPosteRef.current = null;
+        setUnlockedPoste(null);
+        saveUnlockedPosteForSession(companyRef.current?.id, user?.id, null);
+      }
+    },
+    [user?.id],
+  );
 
-    const nextHistory = [...history.slice(0, idx + 1), { module, subTab }].slice(-50);
-    const nextIdx = nextHistory.length - 1;
-    navHistoryRef.current = nextHistory;
-    navIndexRef.current = nextIdx;
-    setNavHistory(nextHistory);
-    setNavIndex(nextIdx);
+  const navigateTo = useCallback(
+    (module: ModuleId, subTab?: any, explicitPoste?: WorkPosteId) => {
+      const currentPoste = activePosteRef.current;
+      const targetPoste: WorkPosteId = lockedToPoste
+        ? lockedToPoste
+        : explicitPoste || resolvePosteForModule(module, currentPoste);
 
-    try {
-      window.history.pushState(
-        { meloNav: true, idx: nextIdx, module, subTab },
-        '',
-        buildAppHistoryUrl(module, subTab),
-      );
-    } catch {
-      // ignore history errors
-    }
-  }, []);
+      // Si la navigation bascule vers un autre poste protégé par clé de sécurité, demander la clé d'abord
+      if (targetPoste !== currentPoste && !explicitPoste) {
+        const isProtected = Boolean(posteKeysStatusRef.current[targetPoste]?.isProtected);
+        if (isProtected && unlockedPosteRef.current !== targetPoste) {
+          setPendingNavTarget({ module, subTab });
+          setPendingUnlockPoste(targetPoste);
+          return;
+        }
+        commitPosteChange(targetPoste, isProtected && unlockedPosteRef.current === targetPoste);
+      }
+
+      setActiveModule(module);
+      setActiveSubTab(subTab);
+
+      const history = navHistoryRef.current;
+      const idx = navIndexRef.current;
+      const current = history[idx];
+      if (current && current.poste === targetPoste && current.module === module && current.subTab === subTab) {
+        return;
+      }
+
+      const nextHistory = [...history.slice(0, idx + 1), { poste: targetPoste, module, subTab }].slice(-50);
+      const nextIdx = nextHistory.length - 1;
+      navHistoryRef.current = nextHistory;
+      navIndexRef.current = nextIdx;
+      setNavHistory(nextHistory);
+      setNavIndex(nextIdx);
+
+      try {
+        window.history.pushState(
+          { meloNav: true, idx: nextIdx, poste: targetPoste, module, subTab },
+          '',
+          buildAppHistoryUrl(module, subTab, targetPoste),
+        );
+      } catch {
+        // ignore history errors
+      }
+    },
+    [lockedToPoste, commitPosteChange],
+  );
+
+  const restoreHistoryTarget = useCallback(
+    (targetIdx: number, target: NavHistoryEntry) => {
+      const targetPoste: WorkPosteId = lockedToPoste
+        ? lockedToPoste
+        : target.poste || resolvePosteForModule(target.module, activePosteRef.current);
+
+      if (targetPoste !== activePosteRef.current) {
+        const isProtected = Boolean(posteKeysStatusRef.current[targetPoste]?.isProtected);
+        if (isProtected && unlockedPosteRef.current !== targetPoste) {
+          setPendingNavTarget({ module: target.module, subTab: target.subTab, historyIndex: targetIdx });
+          setPendingUnlockPoste(targetPoste);
+          return;
+        }
+        commitPosteChange(targetPoste, isProtected && unlockedPosteRef.current === targetPoste);
+      }
+
+      navIndexRef.current = targetIdx;
+      setNavIndex(targetIdx);
+      setActiveModule(target.module);
+      setActiveSubTab(target.subTab);
+      try {
+        window.history.replaceState(
+          { meloNav: true, idx: targetIdx, poste: targetPoste, module: target.module, subTab: target.subTab },
+          '',
+          buildAppHistoryUrl(target.module, target.subTab, targetPoste),
+        );
+      } catch {
+        // ignore
+      }
+    },
+    [lockedToPoste, commitPosteChange],
+  );
 
   const handleGoBack = useCallback(() => {
     const history = navHistoryRef.current;
     const idx = navIndexRef.current;
     if (idx > 0) {
       const targetIdx = idx - 1;
-      const target = history[targetIdx];
-      navIndexRef.current = targetIdx;
-      setNavIndex(targetIdx);
-      setActiveModule(target.module);
-      setActiveSubTab(target.subTab);
-      try {
-        window.history.replaceState(
-          { meloNav: true, idx: targetIdx, module: target.module, subTab: target.subTab },
-          '',
-          buildAppHistoryUrl(target.module, target.subTab),
-        );
-      } catch {
-        // ignore
-      }
+      restoreHistoryTarget(targetIdx, history[targetIdx]);
       return;
     }
     if (activeModule !== 'workspace') {
       navigateTo('workspace');
     }
-  }, [activeModule, navigateTo]);
+  }, [activeModule, navigateTo, restoreHistoryTarget]);
 
   const handleGoForward = useCallback(() => {
     const history = navHistoryRef.current;
     const idx = navIndexRef.current;
     if (idx < history.length - 1) {
       const targetIdx = idx + 1;
-      const target = history[targetIdx];
-      navIndexRef.current = targetIdx;
-      setNavIndex(targetIdx);
-      setActiveModule(target.module);
-      setActiveSubTab(target.subTab);
-      try {
-        window.history.replaceState(
-          { meloNav: true, idx: targetIdx, module: target.module, subTab: target.subTab },
-          '',
-          buildAppHistoryUrl(target.module, target.subTab),
-        );
-      } catch {
-        // ignore
-      }
+      restoreHistoryTarget(targetIdx, history[targetIdx]);
     }
-  }, []);
+  }, [restoreHistoryTarget]);
 
   // Synchronise le bouton Retour/Suivant du navigateur (et le geste retour sur tablette)
   useEffect(() => {
@@ -468,9 +587,15 @@ const AppShell: React.FC = () => {
     if (current) {
       try {
         window.history.replaceState(
-          { meloNav: true, idx: navIndexRef.current, module: current.module, subTab: current.subTab },
+          {
+            meloNav: true,
+            idx: navIndexRef.current,
+            poste: current.poste,
+            module: current.module,
+            subTab: current.subTab,
+          },
           '',
-          buildAppHistoryUrl(current.module, current.subTab),
+          buildAppHistoryUrl(current.module, current.subTab, current.poste),
         );
       } catch {
         // ignore
@@ -484,10 +609,12 @@ const AppShell: React.FC = () => {
           typeof state.idx === 'number' && state.idx >= 0 && state.idx < navHistoryRef.current.length
             ? state.idx
             : navIndexRef.current;
-        navIndexRef.current = nextIdx;
-        setNavIndex(nextIdx);
-        setActiveModule(state.module as ModuleId);
-        setActiveSubTab(state.subTab);
+        const entry: NavHistoryEntry = navHistoryRef.current[nextIdx] || {
+          poste: (state.poste as WorkPosteId) || resolvePosteForModule(state.module as ModuleId, activePosteRef.current),
+          module: state.module as ModuleId,
+          subTab: state.subTab,
+        };
+        restoreHistoryTarget(nextIdx, entry);
       }
     };
 
@@ -507,23 +634,44 @@ const AppShell: React.FC = () => {
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('keydown', handleKeyNav);
     };
-  }, [handleGoBack, handleGoForward]);
+  }, [handleGoBack, handleGoForward, restoreHistoryTarget]);
 
-  const applyPosteSwitch = (posteId: WorkPosteId, unlockedByKey: boolean) => {
+  const applyPosteSwitch = (
+    posteId: WorkPosteId,
+    unlockedByKey: boolean,
+    customTarget?: { module: ModuleId; subTab?: any; historyIndex?: number } | null,
+  ) => {
     const cfg = getWorkPosteConfig(posteId);
-    setActivePoste(posteId);
-    saveWorkPoste(posteId);
-    if (unlockedByKey) {
-      setUnlockedPoste(posteId);
-      saveUnlockedPosteForSession(company?.id, user?.id, posteId);
-    } else if (unlockedPoste && unlockedPoste !== posteId) {
-      // Quitter un poste protégé le reverrouille automatiquement pour les autres utilisateurs
-      setUnlockedPoste(null);
-      saveUnlockedPosteForSession(company?.id, user?.id, null);
+    commitPosteChange(posteId, unlockedByKey);
+    if (customTarget && typeof customTarget.historyIndex === 'number') {
+      navIndexRef.current = customTarget.historyIndex;
+      setNavIndex(customTarget.historyIndex);
+      setActiveModule(customTarget.module);
+      setActiveSubTab(customTarget.subTab);
+      try {
+        window.history.replaceState(
+          {
+            meloNav: true,
+            idx: customTarget.historyIndex,
+            poste: posteId,
+            module: customTarget.module,
+            subTab: customTarget.subTab,
+          },
+          '',
+          buildAppHistoryUrl(customTarget.module, customTarget.subTab, posteId),
+        );
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (customTarget) {
+      navigateTo(customTarget.module, customTarget.subTab, posteId);
+      return;
     }
     // Ouvre directement le module métier principal du poste sélectionné
     // (l'écran dédié « Ma Journée » reste accessible dans le menu de chaque poste)
-    navigateTo(cfg.defaultModule, cfg.defaultSubTab);
+    navigateTo(cfg.defaultModule, cfg.defaultSubTab, posteId);
   };
 
   const handleSelectPoste = (posteId: WorkPosteId) => {
@@ -573,12 +721,16 @@ const AppShell: React.FC = () => {
 
   const canGoBack = navIndex > 0 || activeModule !== 'workspace';
   const canGoForward = navIndex < navHistory.length - 1;
-  const backTargetLabel =
-    navIndex > 0
-      ? getModuleTitle(navHistory[navIndex - 1].module)
-      : 'Ma Journée';
-  const forwardTargetLabel =
-    canGoForward ? getModuleTitle(navHistory[navIndex + 1].module) : undefined;
+  const formatHistoryLabel = (entry?: NavHistoryEntry) => {
+    if (!entry) return 'Ma Journée';
+    const base = getModuleTitle(entry.module);
+    if (entry.poste && entry.poste !== activePoste) {
+      return `${base} (${getWorkPosteConfig(entry.poste).code})`;
+    }
+    return base;
+  };
+  const backTargetLabel = navIndex > 0 ? formatHistoryLabel(navHistory[navIndex - 1]) : 'Ma Journée';
+  const forwardTargetLabel = canGoForward ? formatHistoryLabel(navHistory[navIndex + 1]) : undefined;
 
   if (isLoading) return <FullScreenLoader />;
   if (!user || !company) return <Navigate to="/login" replace />;
@@ -702,10 +854,15 @@ const AppShell: React.FC = () => {
           posteId={pendingUnlockPoste}
           posteHolders={posteHolders}
           posteKeysStatus={posteKeysStatus}
-          onCancel={() => setPendingUnlockPoste(null)}
-          onUnlocked={(id) => {
+          onCancel={() => {
             setPendingUnlockPoste(null);
-            applyPosteSwitch(id, true);
+            setPendingNavTarget(null);
+          }}
+          onUnlocked={(id) => {
+            const target = pendingNavTarget;
+            setPendingUnlockPoste(null);
+            setPendingNavTarget(null);
+            applyPosteSwitch(id, true, target);
           }}
         />
       )}
