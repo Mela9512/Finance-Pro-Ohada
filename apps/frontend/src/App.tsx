@@ -614,7 +614,7 @@ const AppShell: React.FC = () => {
           onUpdatePosteHolder={handleUpdatePosteHolder}
           activePosteTasks={posteTasks[activePoste] || []}
           activeYear={activeYear}
-          hidePosteBadge={activeModule === 'workspace'}
+          hidePosteBadge={activeModule === 'workspace' || activeModule === 'admin'}
           canGoBack={canGoBack}
           canGoForward={canGoForward}
           backTargetLabel={backTargetLabel}
@@ -710,7 +710,7 @@ const AppShell: React.FC = () => {
         />
       )}
 
-      {activeModule !== 'workspace' && activeModule !== 'paie' && (
+      {activeModule !== 'workspace' && activeModule !== 'paie' && activeModule !== 'admin' && (
         <AIAssistantWidget
           currentScreen={`${getWorkPosteConfig(activePoste).aiContextLabel} · Exercice ${activeYear} · ${getModuleTitle(activeModule) || ''}`}
         />

@@ -662,9 +662,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         )}
 
-        <div className="flex flex-col justify-center min-w-0 shrink">
+        <div className="flex flex-col justify-center min-w-0 shrink overflow-hidden">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold leading-tight whitespace-nowrap" style={{ color: '#1E1060' }}>
+            <h1
+              className="text-base sm:text-lg font-extrabold leading-tight truncate max-w-[230px] sm:max-w-[300px] xl:max-w-[380px]"
+              style={{ color: '#1E1060' }}
+              title={currentModule}
+            >
               {currentModule}
             </h1>
             {!hidePosteBadge && (
@@ -677,17 +681,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setNotifOpen(false);
                   setProfileOpen(false);
                 }}
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80"
-                title={`Voir les tâches à traiter pour le poste ${currentPosteConfig.label}`}
+                className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all shrink-0 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] border-blue-200/80 whitespace-nowrap"
+                title={`Poste ${currentPosteConfig.label} — Voir les tâches à traiter`}
               >
                 <span className="px-1 py-0.2 rounded bg-[#2563EB] text-white text-[9px] font-black tracking-wide">
                   {currentPosteConfig.code}
                 </span>
-                <span>{currentPosteConfig.label}</span>
                 <span className="text-slate-700 font-bold">
                   {activePoste === 'rh' && activePosteTasks.length === 0
-                    ? '· 0 bulletin à valider'
-                    : `· ${activePosteTasks.length} à traiter`}
+                    ? '0 bulletin à valider'
+                    : `${activePosteTasks.length} à traiter`}
                 </span>
               </button>
             )}
