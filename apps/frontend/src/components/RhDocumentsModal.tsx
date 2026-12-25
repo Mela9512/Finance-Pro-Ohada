@@ -98,8 +98,15 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
     ]);
     setDestinataire('');
     setIncludeNet(true);
-    setSignataireNom(company?.posteHolders?.dirigeant || company?.posteHolders?.rh || 'La Direction Générale');
-    setSignataireFonction('La Direction Générale / Ressources Humaines');
+    setSignataireNom(
+      company?.branding?.signatoryName ||
+        company?.posteHolders?.dirigeant ||
+        company?.posteHolders?.rh ||
+        'La Direction Générale',
+    );
+    setSignataireFonction(
+      company?.branding?.signatoryTitle || 'La Direction Générale / Ressources Humaines',
+    );
     setLieuSignature(company?.city || 'Douala');
     setDateSignatureFr(isoToFr(todayIso));
     setSoldeModePaiement(employee.modePaiement || 'Virement bancaire');
@@ -138,6 +145,18 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
   if (!open || !employee) return null;
 
   const cur = company?.currency || 'XAF';
+  const brandPrimary = company?.branding?.primaryColor || '#1E1060';
+  const brandSecondary = company?.branding?.secondaryColor || '#1E3A5F';
+  const brandSlogan = company?.branding?.slogan || '';
+  const brandShowLogo = company?.branding?.showLogoOnDocuments !== false;
+  const brandShowStamp = company?.branding?.showStampOnDocuments !== false;
+  const brandFontFamily =
+    company?.branding?.fontStyle === 'CLASSIQUE'
+      ? 'Georgia, "Times New Roman", serif'
+      : company?.branding?.fontStyle === 'TECHNIQUE'
+        ? '"Courier New", Courier, monospace'
+        : 'Arial, Helvetica, sans-serif';
+  const brandFooter = company?.branding?.footerMentions || '';
   const fmtMoney = (n: number) =>
     `${Math.round(n || 0)
       .toString()
@@ -639,35 +658,57 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
             </div>
           </div>
 
-          {/* Aperçu document officiel A4 */}
+          {/* Aperçu document officiel A4 (aux couleurs, logo, cachet & charte graphique de l'entreprise) */}
           <div className="lg:col-span-8 p-5 sm:p-7 overflow-y-auto">
             <div
               id="melo-rh-doc-print-area"
               className="bg-white border border-slate-300 shadow-lg mx-auto max-w-[700px] p-8 sm:p-10 text-slate-900 space-y-6"
-              style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+              style={{ fontFamily: brandFontFamily }}
             >
               {/* En-tête société */}
-              <div className="border-t-4 border-[#1E1060] pt-4 pb-4 border-b border-slate-200">
-                <div className="text-lg font-black tracking-wide text-[#1E1060]">{compName}</div>
-                <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                  <div>{[company?.address, company?.city, company?.country].filter(Boolean).join(' — ')}</div>
-                  <div>
-                    {[
-                      company?.rccm ? `RCCM : ${company.rccm}` : '',
-                      company?.nif || company?.taxNumber ? `NIU : ${company.nif || company.taxNumber}` : '',
-                      company?.acsStatus?.cnpsEmployerNumber
-                        ? `N° Employeur CNPS : ${company.acsStatus.cnpsEmployerNumber}`
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join('  |  ')}
+              <div
+                className="border-t-4 pt-4 pb-4 border-b border-slate-200 flex items-start justify-between gap-4"
+                style={{ borderTopColor: brandPrimary }}
+              >
+                <div className={company?.branding?.headerLayout === 'CENTRE' && !(brandShowLogo && company?.logo) ? 'w-full text-center' : 'flex-1'}>
+                  <div className="text-lg font-black tracking-wide" style={{ color: brandPrimary }}>
+                    {compName}
+                  </div>
+                  {brandSlogan && (
+                    <div className="text-[11px] font-semibold mt-0.5" style={{ color: brandSecondary }}>
+                      {brandSlogan}
+                    </div>
+                  )}
+                  <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                    <div>{[company?.address, company?.city, company?.country].filter(Boolean).join(' — ')}</div>
+                    <div>
+                      {[
+                        company?.rccm ? `RCCM : ${company.rccm}` : '',
+                        company?.nif || company?.taxNumber ? `NIU : ${company.nif || company.taxNumber}` : '',
+                        company?.acsStatus?.cnpsEmployerNumber
+                          ? `N° Employeur CNPS : ${company.acsStatus.cnpsEmployerNumber}`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join('  |  ')}
+                    </div>
                   </div>
                 </div>
+                {brandShowLogo && company?.logo && (
+                  <img
+                    src={company.logo}
+                    alt={compName}
+                    className="h-14 max-w-[110px] object-contain shrink-0"
+                  />
+                )}
               </div>
 
               {/* Titre officiel */}
               <div className="text-center py-2">
-                <div className="inline-block px-8 py-2.5 rounded-lg border-2 border-[#1E3A5F] bg-slate-50 text-base font-black tracking-widest text-[#1E1060]">
+                <div
+                  className="inline-block px-8 py-2.5 rounded-lg border-2 bg-slate-50 text-base font-black tracking-widest"
+                  style={{ borderColor: brandSecondary, color: brandPrimary }}
+                >
                   {docTitle}
                 </div>
               </div>
@@ -912,14 +953,39 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
               {/* Bloc signature (hors Solde de tout compte qui a un double bloc Employeur + Salarié) */}
               {docType !== 'solde-tout-compte' && (
                 <div className="pt-6 flex justify-end">
-                  <div className="text-center text-xs w-64 space-y-1">
+                  <div className="text-center text-xs w-72 space-y-1">
                     <div>
                       Fait à <strong>{lieuSignature || 'Douala'}</strong>, le <strong>{dateSigLong}</strong>
                     </div>
                     <div className="font-bold pt-2">{signataireFonction}</div>
-                    <div className="text-[10px] text-slate-500 italic">(Cachet et signature)</div>
-                    <div className="pt-10 font-bold text-slate-900">{signataireNom}</div>
+                    {brandShowStamp && (company?.branding?.stampImage || company?.branding?.signatureImage) ? (
+                      <div className="flex items-center justify-center gap-3 py-2 min-h-[60px]">
+                        {company?.branding?.stampImage && (
+                          <img
+                            src={company.branding.stampImage}
+                            alt="Cachet officiel"
+                            className="h-14 max-w-[110px] object-contain"
+                          />
+                        )}
+                        {company?.branding?.signatureImage && (
+                          <img
+                            src={company.branding.signatureImage}
+                            alt="Signature"
+                            className="h-12 max-w-[120px] object-contain"
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-slate-500 italic pt-1 pb-8">(Cachet et signature)</div>
+                    )}
+                    <div className="font-bold text-slate-900">{signataireNom}</div>
                   </div>
+                </div>
+              )}
+
+              {brandFooter && (
+                <div className="pt-4 border-t border-slate-200 text-center text-[10px] text-slate-500">
+                  {brandFooter}
                 </div>
               )}
             </div>

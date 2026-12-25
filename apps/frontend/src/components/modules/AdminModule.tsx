@@ -9,18 +9,23 @@ import {
   CheckCircle2,
   CircleDot,
   Edit3,
+  Eye,
+  FileText,
   Info,
   Loader2,
   Lock,
+  Palette,
+  PenTool,
   Save,
   Send,
   Shield,
+  Stamp,
   Trash2,
   Unlock,
   Upload,
   X,
 } from 'lucide-react';
-import { Company, User, UserRole } from '@financepro/shared';
+import { Company, CompanyBranding, User, UserRole } from '@financepro/shared';
 import { api, ApiError } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -43,8 +48,38 @@ interface StepDefinition {
   icon: string;
 }
 
+const BRAND_PRESETS: Array<{
+  id: string;
+  name: string;
+  primary: string;
+  secondary: string;
+  accent: string;
+}> = [
+  { id: 'ohada-violet', name: 'Violet SYSCOHADA', primary: '#1E1060', secondary: '#6B4EFF', accent: '#059669' },
+  { id: 'corporate-blue', name: 'Bleu Corporate', primary: '#0F2D5E', secondary: '#2563EB', accent: '#0284C7' },
+  { id: 'emerald-finance', name: 'Émeraude Finance', primary: '#064E3B', secondary: '#10B981', accent: '#0D9488' },
+  { id: 'bordeaux-exec', name: 'Bordeaux Direction', primary: '#581C2F', secondary: '#BE123C', accent: '#B45309' },
+  { id: 'slate-modern', name: 'Ardoise Moderne', primary: '#0F172A', secondary: '#475569', accent: '#2563EB' },
+  { id: 'gold-prestige', name: 'Nuit & Or Prestige', primary: '#1C1917', secondary: '#B45309', accent: '#D97706' },
+];
+
+const DEFAULT_BRANDING: Required<
+  Pick<
+    CompanyBranding,
+    'primaryColor' | 'secondaryColor' | 'accentColor' | 'fontStyle' | 'headerLayout' | 'showLogoOnDocuments' | 'showStampOnDocuments'
+  >
+> = {
+  primaryColor: '#1E1060',
+  secondaryColor: '#6B4EFF',
+  accentColor: '#059669',
+  fontStyle: 'MODERNE',
+  headerLayout: 'GAUCHE',
+  showLogoOnDocuments: true,
+  showStampOnDocuments: true,
+};
+
 const STEPS_LIST: StepDefinition[] = [
-  { num: 1, shortTitle: 'Informations générales', fullTitle: 'Informations générales & identité visuelle', icon: '🏢' },
+  { num: 1, shortTitle: 'Identité & Charte', fullTitle: 'Informations générales, identité visuelle & charte graphique', icon: '🎨' },
   { num: 2, shortTitle: 'Identification légale', fullTitle: 'Identification légale & statut juridique', icon: '📜' },
   { num: 3, shortTitle: 'Coordonnées & siège', fullTitle: 'Coordonnées officielles & siège social', icon: '📍' },
   { num: 4, shortTitle: 'Comptabilité SYSCOHADA', fullTitle: 'Paramètres comptables & exercice SYSCOHADA', icon: '📊' },
@@ -108,8 +143,10 @@ export const AdminModule: React.FC = () => {
   >(null);
   const [togglingExercice, setTogglingExercice] = useState(false);
 
-  // Logo upload
+  // Logo, cachet & signature uploads
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const stampInputRef = useRef<HTMLInputElement>(null);
+  const signatureInputRef = useRef<HTMLInputElement>(null);
 
   // States pour Étape 7 (Organisation)
   const [newDept, setNewDept] = useState('');
@@ -126,6 +163,10 @@ export const AdminModule: React.FC = () => {
 
   const normalizeCompany = (c: Partial<Company>): Partial<Company> => ({
     ...c,
+    branding: {
+      ...DEFAULT_BRANDING,
+      ...(c.branding || {}),
+    },
     departments: c.departments || ['Comptabilité', 'Direction Générale', 'Finance', 'Ressources Humaines'],
     costCenters: c.costCenters || ['Centre Douala - Akwa', 'Siège Social'],
     branches: c.branches || ['Direction Générale Douala'],
@@ -185,21 +226,49 @@ export const AdminModule: React.FC = () => {
     setSavedBanner(null);
   };
 
-  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const updateBrandingField = (patch: Partial<CompanyBranding>) => {
+    setCompany((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        branding: {
+          ...DEFAULT_BRANDING,
+          ...(prev.branding || {}),
+          ...patch,
+        },
+      };
+    });
+    setHasUnsavedChanges(true);
+    setSavedBanner(null);
+  };
+
+  const handleImageAssetUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'logo' | 'stamp' | 'signature',
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setErrorMessage('Veuillez sélectionner une image valide (PNG, JPG, WebP ou SVG).');
+      setErrorMessage('Veuillez sélectionner une image valide (PNG ou JPG recommandés pour les PDF).');
       return;
     }
-    if (file.size > 1024 * 1024) {
-      setErrorMessage('Le logo dépasse 1 Mo. Compressez l’image avant l’import.');
+    const maxBytes = target === 'logo' ? 1024 * 1024 : 600 * 1024;
+    if (file.size > maxBytes) {
+      setErrorMessage(
+        `Le fichier dépasse ${target === 'logo' ? '1 Mo' : '600 Ko'}. Compressez l’image avant l’import.`,
+      );
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        updateCompanyField({ logo: reader.result });
+        if (target === 'logo') {
+          updateCompanyField({ logo: reader.result });
+        } else if (target === 'stamp') {
+          updateBrandingField({ stampImage: reader.result, showStampOnDocuments: true });
+        } else {
+          updateBrandingField({ signatureImage: reader.result, showStampOnDocuments: true });
+        }
         setErrorMessage(null);
       }
     };
@@ -223,6 +292,7 @@ export const AdminModule: React.FC = () => {
       const updated = await api.updateCompany({
         name: company.name.trim(),
         logo: company.logo,
+        branding: company.branding,
         language: company.language,
         currency: company.currency,
         country: company.country,
@@ -503,6 +573,16 @@ export const AdminModule: React.FC = () => {
   const currentStepDef = STEPS_LIST.find((s) => s.num === activeStep) || STEPS_LIST[0];
   const currencyLocked = hasAccountingActivity && !currencyUnlocked;
   const fiscalEndFormatted = fmtFrDate(company.fiscalYearEnd || '2026-12-31');
+  const branding: CompanyBranding = { ...DEFAULT_BRANDING, ...(company.branding || {}) };
+  const previewPrimary = branding.primaryColor || '#1E1060';
+  const previewSecondary = branding.secondaryColor || '#6B4EFF';
+  const previewAccent = branding.accentColor || '#059669';
+  const previewFont =
+    branding.fontStyle === 'CLASSIQUE'
+      ? 'Georgia, "Times New Roman", serif'
+      : branding.fontStyle === 'TECHNIQUE'
+        ? '"Courier New", Courier, monospace'
+        : 'Inter, Arial, Helvetica, sans-serif';
 
   const jumpToEditStep = (stepNum: number) => {
     setActiveStep(stepNum);
@@ -554,10 +634,15 @@ export const AdminModule: React.FC = () => {
               type="button"
               onClick={() => isAdmin && logoInputRef.current?.click()}
               title={isAdmin ? 'Importer ou modifier le logo de l’entreprise' : 'Logo de l’entreprise'}
-              className="relative group w-14 h-14 rounded-2xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-md overflow-hidden shrink-0 border border-violet-200"
+              style={{
+                background: company.logo
+                  ? '#ffffff'
+                  : `linear-gradient(135deg, ${previewPrimary}, ${previewSecondary})`,
+              }}
+              className="relative group w-14 h-14 rounded-2xl text-white flex items-center justify-center font-black text-xl shadow-md overflow-hidden shrink-0 border border-slate-200"
             >
               {company.logo ? (
-                <img src={company.logo} alt={company.name || 'Logo'} className="w-full h-full object-cover bg-white" />
+                <img src={company.logo} alt={company.name || 'Logo'} className="w-full h-full object-contain bg-white p-1" />
               ) : (
                 <span>{company.name ? company.name.substring(0, 2).toUpperCase() : 'MC'}</span>
               )}
@@ -570,8 +655,22 @@ export const AdminModule: React.FC = () => {
             <input
               ref={logoInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              onChange={handleLogoFileChange}
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => handleImageAssetUpload(e, 'logo')}
+              className="hidden"
+            />
+            <input
+              ref={stampInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => handleImageAssetUpload(e, 'stamp')}
+              className="hidden"
+            />
+            <input
+              ref={signatureInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => handleImageAssetUpload(e, 'signature')}
               className="hidden"
             />
 
@@ -782,7 +881,16 @@ export const AdminModule: React.FC = () => {
                       label: 'Langue & Devise',
                       value: `${company.language === 'en' ? 'English (OHADA)' : company.language === 'pt' ? 'Português' : 'Français (OHADA)'} · ${company.currency || 'XAF'}`,
                     },
-                    { label: 'Logo visuel', value: company.logo ? 'Logo importé' : 'Monogramme par défaut' },
+                    { label: 'Logo & Charte graphique', value: `${company.logo ? 'Logo importé' : 'Monogramme'} · ${previewPrimary} / ${previewSecondary}` },
+                    {
+                      label: 'Cachet & Signature',
+                      value:
+                        branding.stampImage || branding.signatureImage
+                          ? [branding.stampImage ? 'Cachet ✓' : null, branding.signatureImage ? 'Signature ✓' : null]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : 'Non importés',
+                    },
                   ];
                 case 2:
                   return [
@@ -913,241 +1021,646 @@ export const AdminModule: React.FC = () => {
       ) : (
         /* ── MODE ÉTAPE PAR ÉTAPE (1 à 10) ────────────────────────────────── */
         <form onSubmit={handleSaveCompany} className="space-y-6">
-          {/* ── ÉTAPE 1 : INFORMATIONS GÉNÉRALES & IDENTITÉ VISUELLE ──────── */}
+          {/* ── ÉTAPE 1 : INFORMATIONS GÉNÉRALES, IDENTITÉ VISUELLE & CHARTE GRAPHIQUE ── */}
           {activeStep === 1 && (
-            <div className="p-6 bg-white rounded-3xl border border-violet-100 shadow-sm space-y-6">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">🏢</span>
-                  <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                    1. {STEPS_LIST[0].fullTitle}
-                  </h3>
+            <div className="space-y-5">
+              {/* Carte 1A : Identité générale, langue & devise */}
+              <div className="p-6 bg-white rounded-3xl border border-violet-100 shadow-sm space-y-5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">🎨</span>
+                    <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
+                      1. {STEPS_LIST[0].fullTitle}
+                    </h3>
+                  </div>
+                  <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-800">
+                    Étape 1 / 10
+                  </span>
                 </div>
-                <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-800">
-                  Étape 1 / 10
-                </span>
-              </div>
 
-              {/* Bloc Logo & Identité visuelle */}
-              <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white flex items-center justify-center font-black text-2xl shadow-sm overflow-hidden border border-violet-200 shrink-0">
-                    {company.logo ? (
-                      <img src={company.logo} alt="Logo" className="w-full h-full object-contain bg-white p-1" />
+                {/* Champs identité & langue/devise (3 cols desktop / 2 tablette / 1 mobile) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">
+                      Nom commercial / Marque <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!isAdmin}
+                      value={company.name || ''}
+                      onChange={(e) => updateCompanyField({ name: e.target.value })}
+                      placeholder="Ex : MELARO GROUP"
+                      className={`w-full mt-1.5 p-2.5 rounded-xl border text-xs font-bold focus:bg-white ${
+                        !nameIsValid
+                          ? 'border-rose-400 bg-rose-50/40 focus:ring-2 focus:ring-rose-200'
+                          : 'border-slate-200 bg-slate-50'
+                      }`}
+                      required
+                    />
+                    {!nameIsValid ? (
+                      <p className="text-[11px] font-bold text-rose-600 mt-1">
+                        Le nom de l&apos;entreprise est obligatoire.
+                      </p>
                     ) : (
-                      <span>{company.name ? company.name.substring(0, 2).toUpperCase() : 'MC'}</span>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Affiché dans l&apos;en-tête de l&apos;application et les tableaux de bord.
+                      </p>
                     )}
                   </div>
+
                   <div>
-                    <div className="text-xs font-extrabold text-slate-900">Logo officiel de l&apos;entreprise</div>
-                    <p className="text-[11px] text-slate-600 mt-0.5">
-                      Affiché sur vos factures, bulletins de paie, attestations RH et états financiers OHADA (PNG, JPG ou SVG · max 1 Mo).
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">
+                      Raison sociale complète
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!isAdmin}
+                      value={company.legalName || ''}
+                      onChange={(e) => updateCompanyField({ legalName: e.target.value })}
+                      placeholder={company.name ? `${company.name} SARL` : 'Ex : MELARO GROUP SARL'}
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Dénomination officielle imprimée sur les factures, bulletins et DSF.
                     </p>
                   </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={!isAdmin}
-                    onClick={() => logoInputRef.current?.click()}
-                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-violet-50 border border-slate-300 hover:border-violet-400 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-violet-600" />
-                    <span>{company.logo ? 'Changer le logo' : 'Importer un logo'}</span>
-                  </button>
-                  {company.logo && isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => updateCompanyField({ logo: '' })}
-                      className="p-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
-                      title="Retirer le logo"
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">
+                      Slogan / Baseline officielle
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!isAdmin}
+                      value={branding.slogan || ''}
+                      onChange={(e) => updateBrandingField({ slogan: e.target.value })}
+                      placeholder="Ex : Excellence & Solutions d’Entreprise en Afrique Centrale"
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Apparaît sous votre raison sociale sur les factures et attestations.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">Forme juridique</label>
+                    <select
+                      disabled={!isAdmin}
+                      value={company.legalForm || 'SARL — Société à Responsabilité Limitée'}
+                      onChange={(e) => updateCompanyField({ legalForm: e.target.value })}
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                      {FORMES_JURIDIQUES.map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">
+                      Activité / Secteur principal
+                    </label>
+                    <select
+                      disabled={!isAdmin}
+                      value={company.sector || 'Commerce & Distribution'}
+                      onChange={(e) => updateCompanyField({ sector: e.target.value })}
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+                    >
+                      {SECTEURS.map((sec) => (
+                        <option key={sec} value={sec}>
+                          {sec}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">Langue d&apos;affichage</label>
+                    <select
+                      disabled={!isAdmin}
+                      value={company.language || 'fr'}
+                      onChange={(e) => updateCompanyField({ language: e.target.value })}
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+                    >
+                      <option value="fr">Français (Standard OHADA)</option>
+                      <option value="en">English (Standard OHADA — Bilingue Cameroun)</option>
+                      <option value="pt">Português (OHADA / Guinée-Bissau)</option>
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-2 xl:col-span-3">
+                    <div className="flex items-center justify-between gap-2 max-w-md">
+                      <label className="text-[11px] font-bold text-slate-700 uppercase">
+                        Devise principale du système
+                      </label>
+                      {currencyLocked && isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmSensitiveModal({ type: 'unlock-currency' })}
+                          className="text-[10px] font-extrabold text-amber-800 hover:underline inline-flex items-center gap-1"
+                        >
+                          <Lock className="w-3 h-3" /> Déverrouiller
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center mt-1.5">
+                      <select
+                        disabled={!isAdmin || currencyLocked}
+                        value={company.currency || 'XAF'}
+                        onChange={(e) => updateCompanyField({ currency: e.target.value })}
+                        className={`w-full p-2.5 rounded-xl border text-xs font-bold ${
+                          currencyLocked
+                            ? 'border-amber-200 bg-amber-50/50 text-slate-700 cursor-not-allowed'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        {DEVISES.map((d) => (
+                          <option key={d.code} value={d.code}>
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-slate-500 inline-flex items-start gap-1.5">
+                        <Info className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        <span>
+                          {currencyLocked
+                            ? 'Verrouillée car des écritures ou bulletins existent déjà afin de préserver l’intégrité comptable.'
+                            : 'La devise ne doit plus être modifiée après la première écriture ou le premier bulletin.'}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Champs identité & langue/devise (3 cols desktop / 2 tablette / 1 mobile) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 uppercase">
-                    Nom commercial / Marque <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!isAdmin}
-                    value={company.name || ''}
-                    onChange={(e) => updateCompanyField({ name: e.target.value })}
-                    placeholder="Ex : MELARO GROUP"
-                    className={`w-full mt-1.5 p-2.5 rounded-xl border text-xs font-bold focus:bg-white ${
-                      !nameIsValid
-                        ? 'border-rose-400 bg-rose-50/40 focus:ring-2 focus:ring-rose-200'
-                        : 'border-slate-200 bg-slate-50'
-                    }`}
-                    required
-                  />
-                  {!nameIsValid ? (
-                    <p className="text-[11px] font-bold text-rose-600 mt-1">
-                      Le nom de l&apos;entreprise est obligatoire.
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Utilisé dans l&apos;en-tête de l&apos;application et les tableaux de bord.
-                    </p>
-                  )}
+              {/* Carte 1B : Charte graphique — Logo, Cachet, Signature & Palette de couleurs */}
+              <div className="p-6 bg-white rounded-3xl border border-violet-100 shadow-sm space-y-6">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-violet-600" />
+                    <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+                      Charte graphique, visuels officiels &amp; habillage des documents
+                    </h4>
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    Appliquée automatiquement à vos factures PDF, attestations RH, bilans &amp; états
+                  </span>
                 </div>
 
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 uppercase">
-                    Raison sociale complète
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!isAdmin}
-                    value={company.legalName || ''}
-                    onChange={(e) => updateCompanyField({ legalName: e.target.value })}
-                    placeholder={company.name ? `${company.name} SARL` : 'Ex : MELARO GROUP SARL'}
-                    className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white"
-                  />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Dénomination légale imprimée sur les bulletins, factures et DSF.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 uppercase">Forme juridique</label>
-                  <select
-                    disabled={!isAdmin}
-                    value={company.legalForm || 'SARL — Société à Responsabilité Limitée'}
-                    onChange={(e) => updateCompanyField({ legalForm: e.target.value })}
-                    className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
-                  >
-                    {FORMES_JURIDIQUES.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Détermine les obligations légales et annexes SYSCOHADA.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 uppercase">
-                    Activité / Secteur principal
-                  </label>
-                  <select
-                    disabled={!isAdmin}
-                    value={company.sector || 'Commerce & Distribution'}
-                    onChange={(e) => updateCompanyField({ sector: e.target.value })}
-                    className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
-                  >
-                    {SECTEURS.map((sec) => (
-                      <option key={sec} value={sec}>
-                        {sec}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Aide l&apos;IA comptable à proposer les bons comptes de charges/produits.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 uppercase">Langue d&apos;affichage</label>
-                  <select
-                    disabled={!isAdmin}
-                    value={company.language || 'fr'}
-                    onChange={(e) => updateCompanyField({ language: e.target.value })}
-                    className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
-                  >
-                    <option value="fr">Français (Standard OHADA)</option>
-                    <option value="en">English (Standard OHADA — Bilingue Cameroun)</option>
-                    <option value="pt">Português (OHADA / Guinée-Bissau)</option>
-                  </select>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Langue par défaut des interfaces et éditions PDF.
-                  </p>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[11px] font-bold text-slate-700 uppercase">
-                      Devise principale du système
-                    </label>
-                    {currencyLocked && isAdmin && (
+                {/* 1. Les 3 visuels officiels (Logo / Cachet / Signature) */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Logo */}
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 flex flex-col justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div
+                        style={{
+                          background: company.logo
+                            ? '#ffffff'
+                            : `linear-gradient(135deg, ${previewPrimary}, ${previewSecondary})`,
+                        }}
+                        className="w-14 h-14 rounded-xl text-white flex items-center justify-center font-black text-lg overflow-hidden border border-slate-200 shrink-0"
+                      >
+                        {company.logo ? (
+                          <img src={company.logo} alt="Logo" className="w-full h-full object-contain p-1 bg-white" />
+                        ) : (
+                          <span>{company.name ? company.name.substring(0, 2).toUpperCase() : 'MC'}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900">Logo officiel</div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          PNG ou JPG (max 1 Mo). Affiché en en-tête des factures, attestations et bilans.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setConfirmSensitiveModal({ type: 'unlock-currency' })}
-                        className="text-[10px] font-extrabold text-amber-800 hover:underline inline-flex items-center gap-1"
+                        disabled={!isAdmin}
+                        onClick={() => logoInputRef.current?.click()}
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 border border-slate-300 text-slate-800 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                       >
-                        <Lock className="w-3 h-3" /> Déverrouiller
+                        <Upload className="w-3.5 h-3.5 text-violet-600" />
+                        <span>{company.logo ? 'Changer' : 'Importer logo'}</span>
                       </button>
-                    )}
+                      {company.logo && isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => updateCompanyField({ logo: '' })}
+                          className="p-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                          title="Retirer le logo"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <select
-                    disabled={!isAdmin || currencyLocked}
-                    value={company.currency || 'XAF'}
-                    onChange={(e) => updateCompanyField({ currency: e.target.value })}
-                    className={`w-full mt-1.5 p-2.5 rounded-xl border text-xs font-bold ${
-                      currencyLocked
-                        ? 'border-amber-200 bg-amber-50/50 text-slate-700 cursor-not-allowed'
-                        : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    {DEVISES.map((d) => (
-                      <option key={d.code} value={d.code}>
-                        {d.label}
-                      </option>
+
+                  {/* Cachet officiel */}
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 flex flex-col justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center overflow-hidden border border-dashed border-slate-300 shrink-0">
+                        {branding.stampImage ? (
+                          <img src={branding.stampImage} alt="Cachet" className="w-full h-full object-contain p-1" />
+                        ) : (
+                          <Stamp className="w-6 h-6 text-slate-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900">Cachet de l&apos;entreprise</div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          PNG transparent recommandé (max 600 Ko). Apposé sur factures et documents RH.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!isAdmin}
+                        onClick={() => stampInputRef.current?.click()}
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 border border-slate-300 text-slate-800 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-violet-600" />
+                        <span>{branding.stampImage ? 'Changer' : 'Importer cachet'}</span>
+                      </button>
+                      {branding.stampImage && isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => updateBrandingField({ stampImage: '' })}
+                          className="p-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                          title="Retirer le cachet"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Signature numérisée */}
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 flex flex-col justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center overflow-hidden border border-dashed border-slate-300 shrink-0">
+                        {branding.signatureImage ? (
+                          <img src={branding.signatureImage} alt="Signature" className="w-full h-full object-contain p-1" />
+                        ) : (
+                          <PenTool className="w-5 h-5 text-slate-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900">Signature du signataire</div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          PNG transparent (max 600 Ko). Signature officielle du DG ou Responsable RH.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!isAdmin}
+                        onClick={() => signatureInputRef.current?.click()}
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 border border-slate-300 text-slate-800 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-violet-600" />
+                        <span>{branding.signatureImage ? 'Changer' : 'Importer signature'}</span>
+                      </button>
+                      {branding.signatureImage && isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => updateBrandingField({ signatureImage: '' })}
+                          className="p-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                          title="Retirer la signature"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Palettes prêtes à l'emploi + 3 sélecteurs de couleurs personnalisés */}
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="text-[11px] font-extrabold text-slate-700 uppercase">
+                    Palette de couleurs de la charte graphique
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {BRAND_PRESETS.map((preset) => {
+                      const active =
+                        previewPrimary.toLowerCase() === preset.primary.toLowerCase() &&
+                        previewSecondary.toLowerCase() === preset.secondary.toLowerCase();
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          disabled={!isAdmin}
+                          onClick={() =>
+                            updateBrandingField({
+                              primaryColor: preset.primary,
+                              secondaryColor: preset.secondary,
+                              accentColor: preset.accent,
+                            })
+                          }
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border inline-flex items-center gap-2 transition-all ${
+                            active
+                              ? 'border-violet-600 bg-violet-50 text-violet-900 shadow-sm'
+                              : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                          }`}
+                        >
+                          <span className="inline-flex items-center -space-x-1">
+                            <span className="w-3.5 h-3.5 rounded-full border border-white" style={{ backgroundColor: preset.primary }} />
+                            <span className="w-3.5 h-3.5 rounded-full border border-white" style={{ backgroundColor: preset.secondary }} />
+                            <span className="w-3.5 h-3.5 rounded-full border border-white" style={{ backgroundColor: preset.accent }} />
+                          </span>
+                          <span>{preset.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                    {(
+                      [
+                        {
+                          key: 'primaryColor' as const,
+                          label: 'Couleur principale (en-têtes & titres)',
+                          value: previewPrimary,
+                        },
+                        {
+                          key: 'secondaryColor' as const,
+                          label: 'Couleur secondaire (accents & filets)',
+                          value: previewSecondary,
+                        },
+                        {
+                          key: 'accentColor' as const,
+                          label: 'Couleur d’accentuation (nets & badges)',
+                          value: previewAccent,
+                        },
+                      ] as const
+                    ).map((c) => (
+                      <div key={c.key} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1.5">
+                        <label className="text-[10px] font-bold text-slate-600 uppercase block">{c.label}</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            disabled={!isAdmin}
+                            value={c.value}
+                            onChange={(e) => updateBrandingField({ [c.key]: e.target.value })}
+                            className="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5 shrink-0"
+                          />
+                          <input
+                            type="text"
+                            disabled={!isAdmin}
+                            value={c.value}
+                            onChange={(e) => updateBrandingField({ [c.key]: e.target.value })}
+                            maxLength={7}
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-mono font-bold uppercase"
+                          />
+                        </div>
+                      </div>
                     ))}
-                  </select>
-                  <p className="text-[11px] text-slate-500 mt-1 inline-flex items-start gap-1">
-                    <Info className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                    <span>
-                      {currencyLocked
-                        ? 'Verrouillée car des écritures ou bulletins existent déjà dans le dossier.'
-                        : 'La devise ne doit plus être modifiée après la première écriture ou le premier bulletin.'}
-                    </span>
-                  </p>
+                  </div>
+                </div>
+
+                {/* 3. Mise en page des documents, signataire & mentions légales */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">Style typographique PDF</label>
+                    <select
+                      disabled={!isAdmin}
+                      value={branding.fontStyle || 'MODERNE'}
+                      onChange={(e) =>
+                        updateBrandingField({
+                          fontStyle: e.target.value as CompanyBranding['fontStyle'],
+                        })
+                      }
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+                    >
+                      <option value="MODERNE">Moderne — Sans-serif (Helvetica)</option>
+                      <option value="CLASSIQUE">Classique — Serif (Times / Institutionnel)</option>
+                      <option value="TECHNIQUE">Technique — Chasse fixe (Courier)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">Mise en page en-tête</label>
+                    <select
+                      disabled={!isAdmin}
+                      value={branding.headerLayout || 'GAUCHE'}
+                      onChange={(e) =>
+                        updateBrandingField({
+                          headerLayout: e.target.value as CompanyBranding['headerLayout'],
+                        })
+                      }
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white"
+                    >
+                      <option value="GAUCHE">Standard — Raison sociale à gauche, logo à droite</option>
+                      <option value="CENTRE">Institutionnel — En-tête centré</option>
+                      <option value="BANDEAU">Bandeau coloré — Barre d&apos;accent supérieure</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">Signataire officiel par défaut</label>
+                    <input
+                      type="text"
+                      disabled={!isAdmin}
+                      value={branding.signatoryName || ''}
+                      onChange={(e) => updateBrandingField({ signatoryName: e.target.value })}
+                      placeholder="Ex : Dieudonné MELAMEM"
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">Fonction du signataire</label>
+                    <input
+                      type="text"
+                      disabled={!isAdmin}
+                      value={branding.signatoryTitle || ''}
+                      onChange={(e) => updateBrandingField({ signatoryTitle: e.target.value })}
+                      placeholder="Ex : Le Directeur Général"
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 focus:bg-white"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">
+                      Conditions de règlement par défaut (Factures)
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={!isAdmin}
+                      value={branding.invoicePaymentTerms || ''}
+                      onChange={(e) => updateBrandingField({ invoicePaymentTerms: e.target.value })}
+                      placeholder="Ex : Règlement par virement bancaire ou chèque sous 30 jours. Aucun escompte pour paiement anticipé."
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">
+                      Mentions légales de pied de page (Factures &amp; Attestations)
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={!isAdmin}
+                      value={branding.footerMentions || ''}
+                      onChange={(e) => updateBrandingField({ footerMentions: e.target.value })}
+                      placeholder="Ex : MELARO GROUP SARL au capital de 10 000 000 XAF — RCCM Douala — NIU — Siège social Akwa"
+                      className="w-full mt-1.5 p-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-6 flex-wrap text-xs font-bold text-slate-700">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={!isAdmin}
+                      checked={branding.showLogoOnDocuments !== false}
+                      onChange={(e) => updateBrandingField({ showLogoOnDocuments: e.target.checked })}
+                      className="w-4 h-4 rounded border-slate-300 text-violet-600"
+                    />
+                    <span>Afficher le logo sur les factures, attestations &amp; bilans PDF</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={!isAdmin}
+                      checked={branding.showStampOnDocuments !== false}
+                      onChange={(e) => updateBrandingField({ showStampOnDocuments: e.target.checked })}
+                      className="w-4 h-4 rounded border-slate-300 text-violet-600"
+                    />
+                    <span>Apposer automatiquement le cachet et la signature sur les documents officiels</span>
+                  </label>
                 </div>
               </div>
 
-              {/* Aperçu identifiants clés (NIU, RCCM, CNPS) */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-3 text-xs">
-                <div className="flex items-center gap-4 flex-wrap text-slate-600">
-                  <span>
-                    RCCM :{' '}
-                    <strong className={company.rccm ? 'text-slate-900 font-mono' : 'text-amber-700'}>
-                      {company.rccm || 'À renseigner'}
-                    </strong>
-                  </span>
-                  <span>
-                    NIU / NIF :{' '}
-                    <strong className={company.nif ? 'text-slate-900 font-mono' : 'text-amber-700'}>
-                      {company.nif || 'À renseigner'}
-                    </strong>
-                  </span>
-                  <span>
-                    N° CNPS Employeur :{' '}
-                    <strong
-                      className={
-                        company.acsStatus?.cnpsEmployerNumber ? 'text-slate-900 font-mono' : 'text-slate-500'
-                      }
-                    >
-                      {company.acsStatus?.cnpsEmployerNumber || 'Non renseigné'}
-                    </strong>
-                  </span>
+              {/* Carte 1C : Aperçu en direct d'un document officiel aux couleurs de l'entreprise */}
+              <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/90 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-violet-600" />
+                    <span className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+                      Aperçu en direct de votre papeterie &amp; documents officiels
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep(2)}
+                    className="text-xs font-extrabold text-violet-700 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Compléter RCCM / NIU à l&apos;étape 2</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveStep(2)}
-                  className="text-xs font-extrabold text-violet-700 hover:underline inline-flex items-center gap-1"
+
+                <div
+                  className="bg-white rounded-2xl border border-slate-300 shadow-md overflow-hidden max-w-3xl mx-auto"
+                  style={{ fontFamily: previewFont }}
                 >
-                  <span>Compléter l&apos;identification légale</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                  {/* Bande supérieure de la charte */}
+                  <div className="h-2.5 w-full" style={{ backgroundColor: previewPrimary }} />
+
+                  <div className="p-6 space-y-4">
+                    <div
+                      className={`flex items-start justify-between gap-4 pb-3 border-b border-slate-200 ${
+                        branding.headerLayout === 'CENTRE' && !(branding.showLogoOnDocuments !== false && company.logo)
+                          ? 'text-center justify-center'
+                          : ''
+                      }`}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="text-base font-black tracking-wide" style={{ color: previewPrimary }}>
+                          {(company.legalName || company.name || 'VOTRE ENTREPRISE').toUpperCase()}
+                        </div>
+                        {branding.slogan && (
+                          <div className="text-[11px] font-semibold" style={{ color: previewSecondary }}>
+                            {branding.slogan}
+                          </div>
+                        )}
+                        <div className="text-[10px] text-slate-500">
+                          {[company.address || 'Adresse du siège', company.city || 'Douala', company.country || 'Cameroun']
+                            .filter(Boolean)
+                            .join(' · ')}{' '}
+                          {company.rccm ? `| RCCM : ${company.rccm}` : ''}{' '}
+                          {company.nif ? `| NIU : ${company.nif}` : ''}
+                        </div>
+                      </div>
+                      {branding.showLogoOnDocuments !== false && (
+                        <div className="shrink-0">
+                          {company.logo ? (
+                            <img src={company.logo} alt="Aperçu logo" className="h-12 max-w-[96px] object-contain" />
+                          ) : (
+                            <div
+                              className="w-11 h-11 rounded-full flex items-center justify-center text-white font-black text-xs"
+                              style={{ backgroundColor: previewSecondary }}
+                            >
+                              {(company.name || 'MC').slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Exemple de tableau / bandeau facture */}
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div>
+                        <span
+                          className="inline-block px-3 py-1 rounded-lg text-xs font-extrabold text-white"
+                          style={{ backgroundColor: previewPrimary }}
+                        >
+                          FACTURE N° FAC-2026-001
+                        </span>
+                      </div>
+                      <div className="text-right text-[11px] text-slate-600">
+                        <div>Date : {fmtFrDate(new Date().toISOString().slice(0, 10))}</div>
+                        <div className="font-bold" style={{ color: previewAccent }}>
+                          Net à payer : 1 192 500 {company.currency || 'XAF'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end pt-2">
+                      <div className="text-[10px] text-slate-600 space-y-1">
+                        <div className="font-bold uppercase text-slate-800">Conditions de règlement</div>
+                        <div>
+                          {branding.invoicePaymentTerms ||
+                            'Règlement à réception par virement bancaire, chèque ou Mobile Money.'}
+                        </div>
+                      </div>
+                      <div className="text-right space-y-1">
+                        <div className="text-[10px] font-bold text-slate-700">
+                          {branding.signatoryTitle || 'La Direction Générale'}
+                        </div>
+                        {branding.showStampOnDocuments !== false && (branding.stampImage || branding.signatureImage) ? (
+                          <div className="flex items-center justify-end gap-2 min-h-[42px]">
+                            {branding.stampImage && (
+                              <img src={branding.stampImage} alt="Cachet" className="h-11 max-w-[80px] object-contain" />
+                            )}
+                            {branding.signatureImage && (
+                              <img src={branding.signatureImage} alt="Signature" className="h-10 max-w-[90px] object-contain" />
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-[10px] italic text-slate-400 py-2">(Cachet &amp; signature)</div>
+                        )}
+                        <div className="text-[10px] font-extrabold text-slate-900">
+                          {branding.signatoryName || ctxUser?.name || 'Direction'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className="pt-2.5 border-t text-center text-[9.5px] text-slate-500"
+                      style={{ borderTopColor: previewSecondary }}
+                    >
+                      {branding.footerMentions ||
+                        `${company.legalName || company.name || 'Entreprise'} · Conforme SYSCOHADA Révisé · ${company.country || 'Cameroun'}`}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           )}

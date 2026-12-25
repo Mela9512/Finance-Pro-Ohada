@@ -12,6 +12,26 @@ export class CompanyEntity {
   @Column({ nullable: true })
   logo?: string; // Base64 ou URL du logo
 
+  // ─── Identité visuelle & Charte graphique (couleurs, documents, cachet, signature) ──
+  @Column({ type: 'simple-json', nullable: true })
+  branding?: {
+    primaryColor?: string;
+    secondaryColor?: string;
+    accentColor?: string;
+    slogan?: string;
+    fontStyle?: 'MODERNE' | 'CLASSIQUE' | 'TECHNIQUE';
+    headerLayout?: 'GAUCHE' | 'CENTRE' | 'BANDEAU';
+    documentPrefix?: string;
+    footerMentions?: string;
+    invoicePaymentTerms?: string;
+    showLogoOnDocuments?: boolean;
+    showStampOnDocuments?: boolean;
+    stampImage?: string;
+    signatureImage?: string;
+    signatoryName?: string;
+    signatoryTitle?: string;
+  };
+
   @Column({ nullable: true })
   language?: string; // 'fr', 'en', 'pt'
 

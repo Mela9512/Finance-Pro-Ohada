@@ -25,17 +25,78 @@ function formatMoney(value: number, currency: string): string {
   return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value)} ${currency}`;
 }
 
+function sanitizeHexColor(value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const trimmed = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : fallback;
+}
+
+function decodeImageDataUrl(dataUrl?: string): Buffer | null {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const match = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(dataUrl.trim());
+  if (!match) return null;
+  try {
+    return Buffer.from(match[2], 'base64');
+  } catch {
+    return null;
+  }
+}
+
+function resolveCompanyBranding(company?: CompanyEntity | null) {
+  const b = company?.branding || {};
+  const primary = sanitizeHexColor(b.primaryColor, '#1E1060');
+  const secondary = sanitizeHexColor(b.secondaryColor, '#6B4EFF');
+  const accent = sanitizeHexColor(b.accentColor, '#059669');
+  const fontStyle = b.fontStyle || 'MODERNE';
+  const fontRegular = fontStyle === 'CLASSIQUE' ? 'Times-Roman' : fontStyle === 'TECHNIQUE' ? 'Courier' : 'Helvetica';
+  const fontBold = fontStyle === 'CLASSIQUE' ? 'Times-Bold' : fontStyle === 'TECHNIQUE' ? 'Courier-Bold' : 'Helvetica-Bold';
+  return {
+    primary,
+    secondary,
+    accent,
+    fontRegular,
+    fontBold,
+    slogan: b.slogan?.trim() || '',
+    headerLayout: b.headerLayout || 'GAUCHE',
+    footerMentions: b.footerMentions?.trim() || '',
+    invoicePaymentTerms: b.invoicePaymentTerms?.trim() || '',
+    showLogo: b.showLogoOnDocuments !== false,
+    showStamp: b.showStampOnDocuments !== false,
+    logoBuffer: b.showLogoOnDocuments !== false ? decodeImageDataUrl(company?.logo) : null,
+    stampBuffer: b.showStampOnDocuments !== false ? decodeImageDataUrl(b.stampImage) : null,
+    signatureBuffer: b.showStampOnDocuments !== false ? decodeImageDataUrl(b.signatureImage) : null,
+    signatoryName: b.signatoryName?.trim() || '',
+    signatoryTitle: b.signatoryTitle?.trim() || '',
+  };
+}
+
 function drawHeader(doc: PDFKit.PDFDocument, company: CompanyEntity, title: string) {
-  doc.fontSize(16).font('Helvetica-Bold').text(company.name || 'Société', { align: 'left' });
-  doc.fontSize(9).font('Helvetica').fillColor('#444444');
+  const brand = resolveCompanyBranding(company);
+  const startY = doc.y;
+  const rightEdge = doc.page.width - doc.page.margins.right;
+  if (brand.logoBuffer) {
+    try {
+      doc.image(brand.logoBuffer, rightEdge - 56, startY - 4, { fit: [56, 42], align: 'right', valign: 'center' });
+    } catch {
+      // ignore unsupported image
+    }
+  }
+  doc.fillColor(brand.primary).fontSize(16).font(brand.fontBold).text(company.legalName || company.name || 'Société', {
+    align: 'left',
+    width: rightEdge - doc.x - 66,
+  });
+  if (brand.slogan) {
+    doc.fontSize(8.5).font(brand.fontRegular).fillColor(brand.secondary).text(brand.slogan);
+  }
+  doc.fontSize(9).font(brand.fontRegular).fillColor('#444444');
   const infoParts = [company.address, company.city, company.country].filter(Boolean);
   if (infoParts.length) doc.text(infoParts.join(', '));
-  if (company.rccm) doc.text(`RCCM: ${company.rccm}`);
-  if (company.nif) doc.text(`NIF: ${company.nif}`);
-  doc.moveDown(1);
-  doc.fillColor('#000000').fontSize(14).font('Helvetica-Bold').text(title, { align: 'center' });
-  doc.moveDown(1);
-  doc.strokeColor('#0f2d5e').lineWidth(1.5).moveTo(doc.x, doc.y).lineTo(doc.page.width - doc.page.margins.right, doc.y).stroke();
+  const idParts = [company.rccm ? `RCCM : ${company.rccm}` : '', company.nif ? `NIU / NIF : ${company.nif}` : ''].filter(Boolean);
+  if (idParts.length) doc.text(idParts.join('  |  '));
+  doc.moveDown(0.8);
+  doc.fillColor(brand.primary).fontSize(14).font(brand.fontBold).text(title, { align: 'center' });
+  doc.moveDown(0.6);
+  doc.strokeColor(brand.primary).lineWidth(1.5).moveTo(doc.x, doc.y).lineTo(rightEdge, doc.y).stroke();
   doc.moveDown(1);
 }
 
@@ -48,7 +109,10 @@ export class PdfService {
     const MARGIN = 50;
     const INNER_W = PAGE_W - MARGIN * 2;
 
-    const colorPrimary = '#00a8c6';
+    const brand = resolveCompanyBranding(company);
+    const colorPrimary = brand.primary;
+    const colorSecondary = brand.secondary;
+    const colorAccent = brand.accent;
     const colorDark    = '#1a1a2e';
     const colorGray    = '#6b7280';
     const colorLight   = '#f8fafc';
@@ -57,30 +121,43 @@ export class PdfService {
     const fmtMoney = (v: number) =>
       new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(v || 0) + ' ' + currency;
 
-    // ── Bande de couleur en haut ─────────────────────────────────────────────
+    // ── Bande de couleur en haut (charte graphique entreprise) ───────────────
     doc.rect(0, 0, PAGE_W, 8).fill(colorPrimary);
 
-    // ── En-tête : Titre + Logo cercle ────────────────────────────────────────
-    const titleY = 30;
+    // ── En-tête : Titre + Logo réel (ou monogramme aux couleurs entreprise) ──
+    const titleY = 28;
     doc.fillColor(colorPrimary)
-       .font('Helvetica-Bold')
-       .fontSize(28)
+       .font(brand.fontBold)
+       .fontSize(26)
        .text(`Facture n° ${invoice.invoiceNumber.replace('FAC-', '')}`, MARGIN, titleY, { width: 350 });
+    if (brand.slogan) {
+      doc.fillColor(colorSecondary).font(brand.fontRegular).fontSize(8.5).text(brand.slogan, MARGIN, titleY + 31, { width: 350 });
+    }
 
-    // Cercle logo (simulation)
-    const circleX = PAGE_W - MARGIN - 35;
-    const circleY = titleY + 20;
-    doc.save()
-       .circle(circleX, circleY, 32)
-       .fill('#f59e0b');
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(9).text('LOGO', circleX - 14, circleY - 6);
-    doc.restore();
+    if (brand.logoBuffer) {
+      try {
+        doc.image(brand.logoBuffer, PAGE_W - MARGIN - 86, titleY - 2, { fit: [86, 56], align: 'right', valign: 'center' });
+      } catch {
+        // fallback monogramme ci-dessous
+        const circleX = PAGE_W - MARGIN - 30;
+        const circleY = titleY + 22;
+        doc.save().circle(circleX, circleY, 26).fill(colorSecondary);
+        doc.fillColor('#ffffff').font(brand.fontBold).fontSize(13).text((company.name || 'MC').slice(0, 2).toUpperCase(), circleX - 18, circleY - 7, { width: 36, align: 'center' });
+        doc.restore();
+      }
+    } else if (brand.showLogo) {
+      const circleX = PAGE_W - MARGIN - 30;
+      const circleY = titleY + 22;
+      doc.save().circle(circleX, circleY, 26).fill(colorSecondary);
+      doc.fillColor('#ffffff').font(brand.fontBold).fontSize(13).text((company.name || 'MC').slice(0, 2).toUpperCase(), circleX - 18, circleY - 7, { width: 36, align: 'center' });
+      doc.restore();
+    }
 
     // Badge statut si payée
     const inv = invoice as any;
     if (invoice.status === 'PAYE') {
-      const badgeY = titleY + 45;
-      doc.fontSize(8).font('Helvetica').fillColor(colorPrimary)
+      const badgeY = titleY + 46;
+      doc.fontSize(8).font(brand.fontRegular).fillColor(colorAccent)
          .text(`Acquittée le ${inv.paymentDate || invoice.date}${inv.paymentMode ? ' · ' + inv.paymentMode : ''}${inv.paymentReference ? ' n°' + inv.paymentReference : ''}`, MARGIN, badgeY);
     }
 
@@ -205,12 +282,40 @@ export class PdfService {
     sumY += 4;
     doc.strokeColor(colorPrimary).lineWidth(1.5).moveTo(sumX, sumY).lineTo(sumX + sumW, sumY).stroke();
     sumY += 6;
-    doc.fillColor(colorPrimary).font('Helvetica-Bold').fontSize(11);
+    doc.fillColor(colorPrimary).font(brand.fontBold).fontSize(11);
     doc.text('NET À PAYER', sumX, sumY, { width: 130 });
     doc.text(fmtMoney(netAPayer), sumX + 130, sumY, { width: 90, align: 'right' });
 
-    // ── Pied de page : coordonnées bancaires ─────────────────────────────────
-    const footerY = doc.page.height - 75;
+    // Conditions de règlement + Cachet / Signature officiels (si configurés)
+    const termsY = Math.max(rowY + 14, sumY - 40);
+    if (brand.invoicePaymentTerms) {
+      doc.fillColor(colorDark).font(brand.fontBold).fontSize(7.5).text('CONDITIONS DE RÈGLEMENT', MARGIN, termsY, { width: 245 });
+      doc.fillColor(colorGray).font(brand.fontRegular).fontSize(7.5).text(brand.invoicePaymentTerms, MARGIN, termsY + 11, { width: 245 });
+    }
+    if (brand.showStamp && (brand.stampBuffer || brand.signatureBuffer)) {
+      const stampBaseY = Math.min(sumY + 26, doc.page.height - 155);
+      if (brand.stampBuffer) {
+        try {
+          doc.image(brand.stampBuffer, sumX + 10, stampBaseY, { fit: [78, 52], align: 'center', valign: 'center' });
+        } catch {
+          // ignore
+        }
+      }
+      if (brand.signatureBuffer) {
+        try {
+          doc.image(brand.signatureBuffer, sumX + 105, stampBaseY, { fit: [95, 48], align: 'center', valign: 'center' });
+        } catch {
+          // ignore
+        }
+      }
+      if (brand.signatoryName || brand.signatoryTitle) {
+        doc.fillColor(colorGray).font(brand.fontRegular).fontSize(7)
+          .text([brand.signatoryTitle, brand.signatoryName].filter(Boolean).join(' — '), sumX, stampBaseY + 54, { width: sumW, align: 'center' });
+      }
+    }
+
+    // ── Pied de page : coordonnées bancaires & mentions légales ──────────────
+    const footerY = doc.page.height - 82;
     doc.rect(MARGIN, footerY - 5, INNER_W, 1).fill(colorLine);
 
     const footerCols = [
@@ -221,13 +326,14 @@ export class PdfService {
     const fcW = INNER_W / 3;
     footerCols.forEach((fc, i) => {
       const fx = MARGIN + i * fcW;
-      doc.fillColor(colorDark).font('Helvetica-Bold').fontSize(7.5).text(fc.title, fx, footerY + 2, { width: fcW - 10 });
-      doc.fillColor(colorGray).font('Helvetica').fontSize(7);
+      doc.fillColor(colorDark).font(brand.fontBold).fontSize(7.5).text(fc.title, fx, footerY + 2, { width: fcW - 10 });
+      doc.fillColor(colorGray).font(brand.fontRegular).fontSize(7);
       fc.lines.forEach(l => { doc.text(l, fx, doc.y, { width: fcW - 10 }); });
     });
 
-    doc.fillColor(colorGray).font('Helvetica').fontSize(6.5)
-       .text('Document généré automatiquement par MELO COMPTA · Conforme SYSCOHADA Révisé', MARGIN, doc.page.height - 20, { align: 'center', width: INNER_W });
+    const legalFooter = brand.footerMentions || `${company.legalName || company.name || 'MELO COMPTA'} · Conforme SYSCOHADA Révisé`;
+    doc.fillColor(colorGray).font(brand.fontRegular).fontSize(6.5)
+       .text(legalFooter, MARGIN, doc.page.height - 22, { align: 'center', width: INNER_W });
 
     return toBuffer(doc);
   }
@@ -1663,10 +1769,11 @@ export class PdfService {
       },
     }) as unknown as PDFKit.PDFDocument;
 
+    const brand = resolveCompanyBranding(company);
     const M = 52;
     const W = 595.28 - M * 2; // ~491pt
-    const NAVY = '#1E1060';
-    const ACCENT = '#1E3A5F';
+    const NAVY = brand.primary;
+    const ACCENT = brand.secondary;
     const DARK = '#111827';
     const MUTED = '#4B5563';
     const BORDER = '#CBD5E1';
@@ -1690,14 +1797,24 @@ export class PdfService {
         .toString()
         .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${cur}`;
 
-    // ─── EN-TÊTE SOCIÉTÉ ─────────────────────────────────────────────────────
+    // ─── EN-TÊTE SOCIÉTÉ (aux couleurs, logo et slogan de l'entreprise) ──────
     const compName = txt(company?.legalName || company?.name || 'ENTREPRISE').toUpperCase();
     doc.rect(M, 44, W, 4).fill(NAVY);
 
-    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(14)
-      .text(compName, M, 58, { width: W });
+    if (brand.logoBuffer) {
+      try {
+        doc.image(brand.logoBuffer, M + W - 74, 54, { fit: [74, 48], align: 'right', valign: 'center' });
+      } catch {
+        // ignore unsupported format
+      }
+    }
+
+    const headerTextW = brand.logoBuffer ? W - 86 : W;
+    doc.fillColor(NAVY).font(brand.fontBold).fontSize(14)
+      .text(compName, M, 56, { width: headerTextW, align: brand.headerLayout === 'CENTRE' && !brand.logoBuffer ? 'center' : 'left' });
 
     const compSubLines: string[] = [];
+    if (brand.slogan) compSubLines.push(txt(brand.slogan));
     if (company?.address || company?.city) {
       compSubLines.push(txt([company?.address, company?.city, company?.country].filter(Boolean).join(' - ')));
     }
@@ -1713,10 +1830,10 @@ export class PdfService {
     ].filter(Boolean);
     if (contactParts.length) compSubLines.push(txt(contactParts.join('   |   ')));
 
-    doc.fillColor(MUTED).font('Helvetica').fontSize(8.5);
-    let y = 78;
+    doc.fillColor(MUTED).font(brand.fontRegular).fontSize(8.5);
+    let y = 76;
     for (const line of compSubLines) {
-      doc.text(line, M, y, { width: W });
+      doc.text(line, M, y, { width: headerTextW, align: brand.headerLayout === 'CENTRE' && !brand.logoBuffer ? 'center' : 'left' });
       y += 12;
     }
 
@@ -1726,7 +1843,7 @@ export class PdfService {
 
     // ─── TITRE ENCADRÉ ───────────────────────────────────────────────────────
     doc.roundedRect(M + 60, y, W - 120, 34, 4).fillAndStroke('#F1F5F9', ACCENT);
-    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(14)
+    doc.fillColor(NAVY).font(brand.fontBold).fontSize(14)
       .text(docTitle, M + 60, y + 10, { width: W - 120, align: 'center' });
     y += 56;
 
@@ -1734,8 +1851,16 @@ export class PdfService {
     const empName = txt(employee.nom).toUpperCase();
     const lieu = txt(options.lieuSignature || company?.city || 'Douala');
     const sigDate = fmtDateFr(options.dateSignature || new Date().toISOString().slice(0, 10));
-    const sigNom = txt(options.signataireNom || company?.posteHolders?.dirigeant || company?.posteHolders?.rh || 'La Direction Générale');
-    const sigFonction = txt(options.signataireFonction || 'La Direction Générale / Ressources Humaines');
+    const sigNom = txt(
+      options.signataireNom ||
+        brand.signatoryName ||
+        company?.posteHolders?.dirigeant ||
+        company?.posteHolders?.rh ||
+        'La Direction Générale',
+    );
+    const sigFonction = txt(
+      options.signataireFonction || brand.signatoryTitle || 'La Direction Générale / Ressources Humaines',
+    );
 
     doc.fillColor(DARK).font('Helvetica').fontSize(10.5);
 
@@ -2045,23 +2170,40 @@ export class PdfService {
       y = doc.y + 42;
     }
 
-    // ─── BLOC SIGNATURE ──────────────────────────────────────────────────────
+    // ─── BLOC SIGNATURE (avec cachet & signature officiels si configurés) ────
     const sigX = M + W * 0.48;
     const sigW = W * 0.52;
-    doc.fillColor(DARK).font('Helvetica').fontSize(10)
+    doc.fillColor(DARK).font(brand.fontRegular).fontSize(10)
       .text(txt(`Fait à ${lieu}, le ${sigDate}`), sigX, y, { width: sigW, align: 'center' });
-    doc.font('Helvetica-Bold').fontSize(10)
+    doc.font(brand.fontBold).fontSize(10)
       .text(sigFonction, sigX, y + 20, { width: sigW, align: 'center' });
-    doc.font('Helvetica').fontSize(9).fillColor(MUTED)
-      .text('(Cachet et signature)', sigX, y + 36, { width: sigW, align: 'center' });
-    doc.font('Helvetica-Bold').fontSize(10).fillColor(DARK)
-      .text(sigNom, sigX, y + 84, { width: sigW, align: 'center' });
+    if (brand.showStamp && (brand.stampBuffer || brand.signatureBuffer)) {
+      if (brand.stampBuffer) {
+        try {
+          doc.image(brand.stampBuffer, sigX + 20, y + 36, { fit: [78, 46], align: 'center', valign: 'center' });
+        } catch {
+          // ignore
+        }
+      }
+      if (brand.signatureBuffer) {
+        try {
+          doc.image(brand.signatureBuffer, sigX + sigW - 110, y + 38, { fit: [94, 44], align: 'center', valign: 'center' });
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      doc.font(brand.fontRegular).fontSize(9).fillColor(MUTED)
+        .text('(Cachet et signature)', sigX, y + 36, { width: sigW, align: 'center' });
+    }
+    doc.font(brand.fontBold).fontSize(10).fillColor(DARK)
+      .text(sigNom, sigX, y + 88, { width: sigW, align: 'center' });
 
-    // Pied de page discret
+    // Pied de page discret (mentions légales de la charte si définies)
     doc.strokeColor(BORDER).lineWidth(0.5).moveTo(M, 790).lineTo(M + W, 790).stroke();
-    doc.fillColor(MUTED).font('Helvetica').fontSize(7.5)
+    doc.fillColor(MUTED).font(brand.fontRegular).fontSize(7.5)
       .text(
-        txt(`${compName} · Document RH officiel`),
+        txt(brand.footerMentions || `${compName} · Document RH officiel`),
         M,
         796,
         { width: W, align: 'center' },
@@ -2093,11 +2235,12 @@ export class PdfService {
       },
     }) as unknown as PDFKit.PDFDocument;
 
+    const brand = resolveCompanyBranding(company);
     const M = 34;
     const PAGE_W = 841.89;
     const PAGE_H = 595.28;
     const W = PAGE_W - M * 2; // ~773.89pt
-    const NAVY = '#1E1060';
+    const NAVY = brand.primary;
     const DARK = '#111827';
     const MUTED = '#4B5563';
     const BORDER = '#64748B';

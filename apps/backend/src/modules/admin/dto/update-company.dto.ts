@@ -1,5 +1,67 @@
-import { IsOptional, IsString, IsBoolean, IsNumber, IsArray, ValidateNested } from 'class-validator';
+import { IsOptional, IsString, IsBoolean, IsNumber, IsArray, ValidateNested, IsObject } from 'class-validator';
 import { Type } from 'class-transformer';
+
+class CompanyBrandingDto {
+  @IsOptional()
+  @IsString()
+  primaryColor?: string;
+
+  @IsOptional()
+  @IsString()
+  secondaryColor?: string;
+
+  @IsOptional()
+  @IsString()
+  accentColor?: string;
+
+  @IsOptional()
+  @IsString()
+  slogan?: string;
+
+  @IsOptional()
+  @IsString()
+  fontStyle?: 'MODERNE' | 'CLASSIQUE' | 'TECHNIQUE';
+
+  @IsOptional()
+  @IsString()
+  headerLayout?: 'GAUCHE' | 'CENTRE' | 'BANDEAU';
+
+  @IsOptional()
+  @IsString()
+  documentPrefix?: string;
+
+  @IsOptional()
+  @IsString()
+  footerMentions?: string;
+
+  @IsOptional()
+  @IsString()
+  invoicePaymentTerms?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  showLogoOnDocuments?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showStampOnDocuments?: boolean;
+
+  @IsOptional()
+  @IsString()
+  stampImage?: string;
+
+  @IsOptional()
+  @IsString()
+  signatureImage?: string;
+
+  @IsOptional()
+  @IsString()
+  signatoryName?: string;
+
+  @IsOptional()
+  @IsString()
+  signatoryTitle?: string;
+}
 
 class PayrollTaxBracketDto {
   @IsNumber()
@@ -34,6 +96,12 @@ export class UpdateCompanyDto {
   @IsOptional()
   @IsString()
   logo?: string;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CompanyBrandingDto)
+  branding?: CompanyBrandingDto;
 
   @IsOptional()
   @IsString()

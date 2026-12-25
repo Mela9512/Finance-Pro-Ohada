@@ -10,12 +10,31 @@ export interface User {
   createdAt: string;
 }
 
+export interface CompanyBranding {
+  primaryColor?: string;
+  secondaryColor?: string;
+  accentColor?: string;
+  slogan?: string;
+  fontStyle?: 'MODERNE' | 'CLASSIQUE' | 'TECHNIQUE';
+  headerLayout?: 'GAUCHE' | 'CENTRE' | 'BANDEAU';
+  documentPrefix?: string;
+  footerMentions?: string;
+  invoicePaymentTerms?: string;
+  showLogoOnDocuments?: boolean;
+  showStampOnDocuments?: boolean;
+  stampImage?: string;
+  signatureImage?: string;
+  signatoryName?: string;
+  signatoryTitle?: string;
+}
+
 export interface Company {
   id: string;
 
   // ─── Informations générales ────────────────────────────────────────────────
   name: string;
   logo?: string;
+  branding?: CompanyBranding;
   language?: string;
   currency: string; // XAF, XOF, USD, EUR
   country: string;
