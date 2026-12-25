@@ -510,10 +510,50 @@ export class AdminService {
     const { posteSecurityKeys: _omit, ...safeCompany } = company as any;
     return {
       companyUpdatedAt: company.updatedAt ? company.updatedAt.toISOString() : new Date().toISOString(),
-      company: safeCompany as CompanyEntity,
+      company: safeCompany as CompanyEntity, 
       posteHolders: company.posteHolders || {},
       posteDailyState: company.posteDailyState || {},
       posteKeys,
     };
+  }
+
+  async updateAcsStatus(
+    companyId: string,
+    actorUserId: string,
+    payload: {
+      reference?: string;
+      cnpsEmployerNumber?: string;
+      issueDate?: string;
+      validUntil?: string;
+      qrVerificationUrl?: string;
+      notes?: string;
+    },
+  ): Promise<CompanyEntity> {
+    const company = await this.companyRepo.findOne({ where: { id: companyId } });
+    if (!company) {
+      throw new NotFoundException('Entreprise introuvable');
+    }
+
+    company.acsStatus = {
+      reference: payload.reference?.trim() || undefined,
+      cnpsEmployerNumber: payload.cnpsEmployerNumber?.trim() || undefined,
+      issueDate: payload.issueDate?.trim() || undefined,
+      validUntil: payload.validUntil?.trim() || undefined,
+      qrVerificationUrl: payload.qrVerificationUrl?.trim() || undefined,
+      notes: payload.notes?.trim() || undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    const saved = await this.companyRepo.save(company);
+
+    await this.auditLogService.log({
+      companyId,
+      userId: actorUserId,
+      action: 'ACS_STATUS_UPDATED',
+      entityType: 'Company',
+      entityId: companyId,
+      metadata: company.acsStatus as Record<string, unknown>,
+    });
+
+    return saved;
   }
 }

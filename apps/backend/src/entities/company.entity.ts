@@ -174,6 +174,18 @@ export class CompanyEntity {
   @Column({ type: 'simple-json', nullable: true })
   posteDailyState?: Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>;
 
+  // ─── Suivi Attestation de Conformité Sociale (ACS — CNPS Cameroun) ──────
+  @Column({ type: 'simple-json', nullable: true })
+  acsStatus?: {
+    reference?: string;
+    cnpsEmployerNumber?: string;
+    issueDate?: string;
+    validUntil?: string;
+    qrVerificationUrl?: string;
+    notes?: string;
+    updatedAt?: string;
+  };
+
   // ─── Statut ───────────────────────────────────────────────────────────────
   @Column({ default: false })
   isOnboarded: boolean;

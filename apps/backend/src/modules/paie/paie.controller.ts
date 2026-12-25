@@ -40,6 +40,51 @@ export class PaieController {
     return this.service.updateEmployee(user.companyId, user.userId, id, dto);
   }
 
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
+  @Post('employees/:id/document/pdf')
+  async generateEmployeeRhDocumentPdf(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail';
+      dateSortie?: string;
+      postesSuccessifs?: Array<{ poste: string; debut: string; fin: string }>;
+      destinataire?: string;
+      signataireNom?: string;
+      signataireFonction?: string;
+      lieuSignature?: string;
+      dateSignature?: string;
+      includeNet?: boolean;
+    },
+    @Res() res: Response,
+  ) {
+    const docType =
+      body?.type === 'certificat-travail' ||
+      body?.type === 'attestation-salaire' ||
+      body?.type === 'attestation-travail'
+        ? body.type
+        : 'attestation-travail';
+    const data = await this.service.getEmployeeForRhDocument(user.companyId, id);
+    const buffer = await this.pdfService.generateRhDocumentPdf({
+      type: docType,
+      employee: data.employee,
+      company: data.company,
+      latestBulletin: data.latestBulletin,
+      options: body || {},
+    });
+    const safeName = (data.employee.nom || 'salarie')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const filename = `${docType}-${safeName}.pdf`;
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    });
+    res.send(buffer);
+  }
+
   @Get('bulletins')
   getBulletins(@CurrentUser() user: AuthenticatedUser) {
     return this.service.getBulletins(user.companyId);

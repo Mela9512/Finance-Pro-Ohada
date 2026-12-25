@@ -359,6 +359,18 @@ export const api = {
       `/admin/poste-daily-state/${encodeURIComponent(posteId)}`,
       { method: 'PUT', body: JSON.stringify(payload) },
     ),
+  updateAcsStatus: (payload: {
+    reference?: string;
+    cnpsEmployerNumber?: string;
+    issueDate?: string;
+    validUntil?: string;
+    qrVerificationUrl?: string;
+    notes?: string;
+  }) =>
+    request<Company>('/admin/acs', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 
   getBudgets: (exercice: number) => request<Budget[]>(`/budget?exercice=${exercice}`),
   getBudgetComparison: (exercice: number) => request<BudgetComparisonRow[]>(`/budget/comparison?exercice=${exercice}`),
@@ -508,6 +520,49 @@ export const api = {
     request<{ deleted: boolean }>(`/paie/bulletins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   downloadBulletinPdf: (id: string, filename: string) =>
     downloadFile(`/paie/bulletins/${encodeURIComponent(id)}/pdf`, filename),
+  downloadRhDocumentPdf: async (
+    employeeId: string,
+    payload: {
+      type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail';
+      dateSortie?: string;
+      postesSuccessifs?: Array<{ poste: string; debut: string; fin: string }>;
+      destinataire?: string;
+      signataireNom?: string;
+      signataireFonction?: string;
+      lieuSignature?: string;
+      dateSignature?: string;
+      includeNet?: boolean;
+    },
+    filename: string,
+    isCsrfRetry = false,
+  ): Promise<void> => {
+    const token = await ensureCsrfToken();
+    const res = await fetch(`${API_BASE}/paie/employees/${encodeURIComponent(employeeId)}/document/pdf`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': token,
+      },
+      body: JSON.stringify(payload),
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ message: res.statusText }));
+      const message = Array.isArray(body.message) ? body.message.join(', ') : body.message || res.statusText;
+      if (res.status === 403 && !isCsrfRetry && /csrf/i.test(String(message))) {
+        resetCsrfToken();
+        return api.downloadRhDocumentPdf(employeeId, payload, filename, true);
+      }
+      throw new ApiError(res.status, message);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  },
 
   getBusinessPlans: () => request<BusinessPlan[]>('/business-plan'),
   getBusinessPlan: (id: string) => request<BusinessPlan>(`/business-plan/${id}`),

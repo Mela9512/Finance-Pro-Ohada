@@ -82,6 +82,15 @@ export interface Company {
   // ─── Synchronisation multi-appareils des postes de travail ────────────────
   posteHolders?: Record<string, string>;
   posteDailyState?: Record<string, { date: string; dismissedIds: string[]; closedAt: string | null }>;
+  acsStatus?: {
+    reference?: string;
+    cnpsEmployerNumber?: string;
+    issueDate?: string;
+    validUntil?: string;
+    qrVerificationUrl?: string;
+    notes?: string;
+    updatedAt?: string;
+  };
 
   // ─── Statut ───────────────────────────────────────────────────────────────
   isOnboarded?: boolean;

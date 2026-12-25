@@ -140,4 +140,22 @@ export class AdminController {
       user.posteScope,
     );
   }
+
+  // ─── Suivi Attestation de Conformité Sociale (ACS — CNPS) ─────────────────
+  @Put('acs')
+  @Roles('ADMIN', 'COMPTABLE', 'GESTIONNAIRE')
+  updateAcsStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body()
+    body: {
+      reference?: string;
+      cnpsEmployerNumber?: string;
+      issueDate?: string;
+      validUntil?: string;
+      qrVerificationUrl?: string;
+      notes?: string;
+    },
+  ) {
+    return this.adminService.updateAcsStatus(user.companyId, user.userId, body || {});
+  }
 }

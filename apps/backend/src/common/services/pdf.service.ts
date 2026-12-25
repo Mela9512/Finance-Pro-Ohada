@@ -1618,4 +1618,362 @@ export class PdfService {
 
     return toBuffer(doc);
   }
+
+  /**
+   * Génère un document RH officiel A4 conforme au Code du travail camerounais :
+   * - certificat-travail (obligatoire en fin de contrat, strictement neutre, sans mention préjudiciable)
+   * - attestation-salaire (composition détaillée du salaire mensuel pour banque / visa / bailleur)
+   * - attestation-travail (attestation succincte de présence en poste)
+   */
+  async generateRhDocumentPdf(params: {
+    type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail';
+    employee: EmployeeEntity;
+    company: CompanyEntity | null;
+    latestBulletin: BulletinPaieEntity | null;
+    options?: {
+      dateSortie?: string;
+      postesSuccessifs?: Array<{ poste: string; debut: string; fin: string }>;
+      destinataire?: string;
+      signataireNom?: string;
+      signataireFonction?: string;
+      lieuSignature?: string;
+      dateSignature?: string;
+      includeNet?: boolean;
+    };
+  }): Promise<Buffer> {
+    const { type, employee, company, latestBulletin, options = {} } = params;
+    const cur = company?.currency || 'XAF';
+    const docTitle =
+      type === 'certificat-travail'
+        ? 'CERTIFICAT DE TRAVAIL'
+        : type === 'attestation-salaire'
+          ? 'ATTESTATION DE SALAIRE'
+          : 'ATTESTATION DE TRAVAIL';
+
+    const doc = new PDFDocument({
+      margin: 52,
+      size: 'A4',
+      info: {
+        Title: `${docTitle} - ${employee.nom}`,
+        Author: company?.legalName || company?.name || 'MELO COMPTA',
+      },
+    }) as unknown as PDFKit.PDFDocument;
+
+    const M = 52;
+    const W = 595.28 - M * 2; // ~491pt
+    const NAVY = '#1E1060';
+    const ACCENT = '#1E3A5F';
+    const DARK = '#111827';
+    const MUTED = '#4B5563';
+    const BORDER = '#CBD5E1';
+
+    const txt = (s: unknown) =>
+      String(s ?? '')
+        .replace(/[\u00A0\u202F]/g, ' ')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/[\u2013\u2014]/g, '-');
+
+    const fmtDateFr = (iso?: string) => {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+    };
+
+    const fmtMoney = (n: number) =>
+      `${Math.round(n || 0)
+        .toString()
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${cur}`;
+
+    // ─── EN-TÊTE SOCIÉTÉ ─────────────────────────────────────────────────────
+    const compName = txt(company?.legalName || company?.name || 'ENTREPRISE').toUpperCase();
+    doc.rect(M, 44, W, 4).fill(NAVY);
+
+    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(14)
+      .text(compName, M, 58, { width: W });
+
+    const compSubLines: string[] = [];
+    if (company?.address || company?.city) {
+      compSubLines.push(txt([company?.address, company?.city, company?.country].filter(Boolean).join(' - ')));
+    }
+    const regParts = [
+      company?.rccm ? `RCCM : ${company.rccm}` : '',
+      company?.nif || company?.taxNumber ? `NIU : ${company.nif || company.taxNumber}` : '',
+      company?.acsStatus?.cnpsEmployerNumber ? `N° Employeur CNPS : ${company.acsStatus.cnpsEmployerNumber}` : '',
+    ].filter(Boolean);
+    if (regParts.length) compSubLines.push(txt(regParts.join('   |   ')));
+    const contactParts = [
+      company?.phone ? `Tél : ${company.phone}` : '',
+      company?.email ? `Email : ${company.email}` : '',
+    ].filter(Boolean);
+    if (contactParts.length) compSubLines.push(txt(contactParts.join('   |   ')));
+
+    doc.fillColor(MUTED).font('Helvetica').fontSize(8.5);
+    let y = 78;
+    for (const line of compSubLines) {
+      doc.text(line, M, y, { width: W });
+      y += 12;
+    }
+
+    y += 10;
+    doc.strokeColor(BORDER).lineWidth(0.8).moveTo(M, y).lineTo(M + W, y).stroke();
+    y += 22;
+
+    // ─── TITRE ENCADRÉ ───────────────────────────────────────────────────────
+    doc.roundedRect(M + 60, y, W - 120, 34, 4).fillAndStroke('#F1F5F9', ACCENT);
+    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(14)
+      .text(docTitle, M + 60, y + 10, { width: W - 120, align: 'center' });
+    y += 56;
+
+    const civ = txt(employee.civilite || 'M.');
+    const empName = txt(employee.nom).toUpperCase();
+    const lieu = txt(options.lieuSignature || company?.city || 'Douala');
+    const sigDate = fmtDateFr(options.dateSignature || new Date().toISOString().slice(0, 10));
+    const sigNom = txt(options.signataireNom || company?.posteHolders?.dirigeant || company?.posteHolders?.rh || 'La Direction Générale');
+    const sigFonction = txt(options.signataireFonction || 'La Direction Générale / Ressources Humaines');
+
+    doc.fillColor(DARK).font('Helvetica').fontSize(10.5);
+
+    if (type === 'certificat-travail') {
+      // Conformité stricte Art. 44 Code du Travail Camerounais : uniquement dates d'entrée/sortie et emplois occupés
+      const dateEntree = fmtDateFr(employee.dateEmbauche);
+      const dateSortie = fmtDateFr(options.dateSortie || new Date().toISOString().slice(0, 10));
+
+      doc.text(
+        txt(`Nous soussignés, ${compName}, représentée par ${sigNom} (${sigFonction}), certifions que :`),
+        M,
+        y,
+        { width: W, align: 'justify', lineGap: 4 },
+      );
+      y = doc.y + 16;
+
+      // Encadré identité salarié
+      doc.roundedRect(M, y, W, 62, 4).fillAndStroke('#F8FAFC', BORDER);
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(11)
+        .text(`${civ} ${empName}`, M + 14, y + 10, { width: W - 28 });
+      doc.font('Helvetica').fontSize(9.5).fillColor(MUTED)
+        .text(
+          txt(`Matricule : ${employee.matricule}${employee.numeroCNSS ? `    |    N° CNPS : ${employee.numeroCNSS}` : ''}`),
+          M + 14,
+          y + 28,
+          { width: W - 28 },
+        )
+        .text(
+          txt(`Catégorie / Qualification : ${[employee.categorie ? `Cat. ${employee.categorie}` : '', employee.qualification || ''].filter(Boolean).join(' - ') || '—'}`),
+          M + 14,
+          y + 43,
+          { width: W - 28 },
+        );
+      y += 80;
+
+      doc.fillColor(DARK).font('Helvetica').fontSize(10.5)
+        .text(
+          txt(
+            `a été employé(e) au sein de notre entreprise du ${dateEntree} au ${dateSortie} en qualité de :`,
+          ),
+          M,
+          y,
+          { width: W, align: 'justify', lineGap: 4 },
+        );
+      y = doc.y + 14;
+
+      // Tableau des emplois successivement occupés
+      const postes =
+        options.postesSuccessifs && options.postesSuccessifs.length > 0
+          ? options.postesSuccessifs
+          : [{ poste: employee.poste, debut: dateEntree, fin: dateSortie }];
+
+      const col1W = W * 0.52;
+      const col2W = W * 0.24;
+      const col3W = W * 0.24;
+      doc.rect(M, y, W, 22).fillAndStroke('#E2E8F0', BORDER);
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(9)
+        .text('Nature de l\'emploi occupé', M + 8, y + 7, { width: col1W - 12 })
+        .text('Date d\'entrée', M + col1W + 6, y + 7, { width: col2W - 10 })
+        .text('Date de sortie', M + col1W + col2W + 6, y + 7, { width: col3W - 10 });
+      y += 22;
+
+      doc.font('Helvetica').fontSize(9.5).fillColor(DARK);
+      for (const p of postes) {
+        doc.rect(M, y, W, 22).strokeColor(BORDER).stroke();
+        doc.text(txt(p.poste), M + 8, y + 6.5, { width: col1W - 12 })
+          .text(txt(p.debut.includes('-') ? fmtDateFr(p.debut) : p.debut), M + col1W + 6, y + 6.5, { width: col2W - 10 })
+          .text(txt(p.fin.includes('-') ? fmtDateFr(p.fin) : p.fin), M + col1W + col2W + 6, y + 6.5, { width: col3W - 10 });
+        y += 22;
+      }
+
+      y += 22;
+      doc.fillColor(DARK).font('Helvetica').fontSize(10.5)
+        .text(
+          txt(`${civ} ${empName} nous quitte ce jour, libre de tout engagement.`),
+          M,
+          y,
+          { width: W, align: 'justify', lineGap: 4 },
+        );
+      y = doc.y + 12;
+      doc.text(
+        'Le présent certificat de travail est délivré à l\'intéressé(e) conformément aux dispositions du Code du travail en vigueur, pour servir et valoir ce que de droit.',
+        M,
+        y,
+        { width: W, align: 'justify', lineGap: 4 },
+      );
+      y = doc.y + 36;
+    } else if (type === 'attestation-salaire') {
+      const dateEntree = fmtDateFr(employee.dateEmbauche);
+      const d = (latestBulletin?.details || {}) as Record<string, any>;
+      const salaireBase = Number(latestBulletin?.salaireBase ?? employee.salaireBase ?? 0);
+      const primeAnc = Number(d.primeAnciennete ?? 0);
+      const indLogement = Number(d.indemniteLogement ?? 0);
+      const indTransport = Number(d.indemniteTransport ?? 0);
+      const indRep = Number(d.indemniteRepresentation ?? 0);
+      const autresPrimes = Math.max(
+        0,
+        Number(latestBulletin?.brut ?? salaireBase) - salaireBase - primeAnc - indLogement - indTransport - indRep,
+      );
+      const brutMensuel = Number(latestBulletin?.brut ?? salaireBase);
+      const netMensuel = Number(latestBulletin?.net ?? salaireBase);
+
+      doc.text(
+        txt(`Nous soussignés, ${compName}, certifions par la présente que :`),
+        M,
+        y,
+        { width: W, align: 'justify', lineGap: 4 },
+      );
+      y = doc.y + 14;
+
+      doc.roundedRect(M, y, W, 74, 4).fillAndStroke('#F8FAFC', BORDER);
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(11)
+        .text(`${civ} ${empName}`, M + 14, y + 10, { width: W - 28 });
+      doc.font('Helvetica').fontSize(9.5).fillColor(MUTED)
+        .text(
+          txt(`Emploi occupé : ${employee.poste}   |   Matricule : ${employee.matricule}`),
+          M + 14,
+          y + 28,
+          { width: W - 28 },
+        )
+        .text(
+          txt(`Date d'embauche : ${dateEntree}   |   Contrat : ${employee.typeContrat || 'CDI'}`),
+          M + 14,
+          y + 43,
+          { width: W - 28 },
+        )
+        .text(
+          txt(`N° CNPS : ${employee.numeroCNSS || 'En cours d\'immatriculation'}`),
+          M + 14,
+          y + 57,
+          { width: W - 28 },
+        );
+      y += 92;
+
+      doc.fillColor(DARK).font('Helvetica').fontSize(10.5)
+        .text(
+          'est effectivement employé(e) au sein de notre société et perçoit une rémunération mensuelle composée comme suit :',
+          M,
+          y,
+          { width: W, align: 'justify', lineGap: 4 },
+        );
+      y = doc.y + 14;
+
+      const rows: Array<{ label: string; amount: number; bold?: boolean; highlight?: boolean }> = [
+        { label: 'Salaire mensuel de base', amount: salaireBase },
+      ];
+      if (primeAnc > 0) rows.push({ label: 'Prime d\'ancienneté', amount: primeAnc });
+      if (indRep > 0) rows.push({ label: 'Indemnité de représentation', amount: indRep });
+      if (indTransport > 0) rows.push({ label: 'Indemnité de transport', amount: indTransport });
+      if (indLogement > 0) rows.push({ label: 'Indemnité de logement', amount: indLogement });
+      if (autresPrimes > 0) rows.push({ label: 'Autres primes & indemnités', amount: autresPrimes });
+      rows.push({ label: 'SALAIRE BRUT MENSUEL TOTAL', amount: brutMensuel, bold: true });
+      if (options.includeNet !== false && latestBulletin) {
+        rows.push({ label: 'SALAIRE NET MENSUEL À PAYER', amount: netMensuel, bold: true, highlight: true });
+      }
+
+      doc.rect(M, y, W, 22).fillAndStroke('#E2E8F0', BORDER);
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(9.5)
+        .text('Éléments de rémunération', M + 10, y + 6.5, { width: W * 0.68 })
+        .text(`Montant mensuel (${cur})`, M + W * 0.68, y + 6.5, { width: W * 0.32 - 10, align: 'right' });
+      y += 22;
+
+      for (const r of rows) {
+        if (r.highlight) {
+          doc.rect(M, y, W, 24).fillAndStroke('#D9EAD9', ACCENT);
+        } else if (r.bold) {
+          doc.rect(M, y, W, 22).fillAndStroke('#F1F5F9', BORDER);
+        } else {
+          doc.rect(M, y, W, 20).strokeColor(BORDER).stroke();
+        }
+        doc.fillColor(DARK).font(r.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(r.highlight ? 10 : 9.5)
+          .text(txt(r.label), M + 10, y + (r.highlight ? 7 : 6), { width: W * 0.68 })
+          .text(fmtMoney(r.amount), M + W * 0.68, y + (r.highlight ? 7 : 6), { width: W * 0.32 - 10, align: 'right' });
+        y += r.highlight ? 24 : r.bold ? 22 : 20;
+      }
+
+      y += 18;
+      const destText = options.destinataire?.trim()
+        ? `La présente attestation de salaire est délivrée à l'intéressé(e) à sa demande (${txt(options.destinataire.trim())}), pour servir et valoir ce que de droit.`
+        : 'La présente attestation de salaire est délivrée à l\'intéressé(e) à sa demande, pour servir et valoir ce que de droit.';
+      doc.fillColor(DARK).font('Helvetica').fontSize(10.5)
+        .text(destText, M, y, { width: W, align: 'justify', lineGap: 4 });
+      y = doc.y + 32;
+    } else {
+      // Attestation de travail (succincte)
+      const dateEntree = fmtDateFr(employee.dateEmbauche);
+      doc.text(
+        txt(`Nous soussignés, ${compName}, représentée par ${sigNom} (${sigFonction}), attestons par la présente que :`),
+        M,
+        y,
+        { width: W, align: 'justify', lineGap: 4 },
+      );
+      y = doc.y + 18;
+
+      doc.roundedRect(M, y, W, 78, 4).fillAndStroke('#F8FAFC', BORDER);
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(11.5)
+        .text(`${civ} ${empName}`, M + 16, y + 12, { width: W - 32 });
+      doc.font('Helvetica').fontSize(10).fillColor(MUTED)
+        .text(txt(`Matricule : ${employee.matricule}${employee.numeroCNSS ? `   |   N° CNPS : ${employee.numeroCNSS}` : ''}`), M + 16, y + 32, { width: W - 32 })
+        .text(txt(`Emploi occupé : ${employee.poste}${employee.departement ? ` (${employee.departement})` : ''}`), M + 16, y + 48, { width: W - 32 })
+        .text(txt(`Type de contrat : ${employee.typeContrat || 'CDI'}`), M + 16, y + 62, { width: W - 32 });
+      y += 98;
+
+      doc.fillColor(DARK).font('Helvetica').fontSize(10.5)
+        .text(
+          txt(
+            `est actuellement en service au sein de notre entreprise depuis le ${dateEntree} et y exerce ses fonctions de manière régulière.`,
+          ),
+          M,
+          y,
+          { width: W, align: 'justify', lineGap: 4 },
+        );
+      y = doc.y + 14;
+      const destText = options.destinataire?.trim()
+        ? `La présente attestation de travail lui est délivrée à sa demande (${txt(options.destinataire.trim())}), pour servir et valoir ce que de droit.`
+        : 'La présente attestation de travail lui est délivrée à sa demande, pour servir et valoir ce que de droit.';
+      doc.text(destText, M, y, { width: W, align: 'justify', lineGap: 4 });
+      y = doc.y + 42;
+    }
+
+    // ─── BLOC SIGNATURE ──────────────────────────────────────────────────────
+    const sigX = M + W * 0.48;
+    const sigW = W * 0.52;
+    doc.fillColor(DARK).font('Helvetica').fontSize(10)
+      .text(txt(`Fait à ${lieu}, le ${sigDate}`), sigX, y, { width: sigW, align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(10)
+      .text(sigFonction, sigX, y + 20, { width: sigW, align: 'center' });
+    doc.font('Helvetica').fontSize(9).fillColor(MUTED)
+      .text('(Cachet et signature)', sigX, y + 36, { width: sigW, align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(10).fillColor(DARK)
+      .text(sigNom, sigX, y + 84, { width: sigW, align: 'center' });
+
+    // Pied de page discret
+    doc.strokeColor(BORDER).lineWidth(0.5).moveTo(M, 790).lineTo(M + W, 790).stroke();
+    doc.fillColor(MUTED).font('Helvetica').fontSize(7.5)
+      .text(
+        txt(`${compName} · Document RH officiel`),
+        M,
+        796,
+        { width: W, align: 'center' },
+      );
+
+    return toBuffer(doc);
+  }
 }

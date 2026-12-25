@@ -228,6 +228,25 @@ export class PaieService {
     return { bulletin, employee, company, ytdCumuls };
   }
 
+  async getEmployeeForRhDocument(companyId: string, employeeId: string) {
+    const employee = await this.employeeRepo.findOne({ where: { id: employeeId, companyId } });
+    if (!employee) throw new NotFoundException('Employé introuvable');
+
+    const [company, bulletins] = await Promise.all([
+      this.companyRepo.findOne({ where: { id: companyId } }),
+      this.bulletinRepo.find({
+        where: { companyId, employeeId },
+        order: { periodYear: 'DESC', periodMonth: 'DESC', createdAt: 'DESC' },
+      }),
+    ]);
+
+    return {
+      employee,
+      company,
+      latestBulletin: bulletins[0] || null,
+    };
+  }
+
   async createBulletin(companyId: string, userId: string, dto: CreateBulletinDto): Promise<BulletinPaieEntity> {
     const employee = await this.employeeRepo.findOne({ where: { id: dto.employeeId, companyId } });
     if (!employee) throw new NotFoundException('Employé introuvable');

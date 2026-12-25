@@ -23,12 +23,17 @@ import {
   RotateCcw,
   CheckSquare,
   HelpCircle,
+  Award,
+  FileBadge,
+  ShieldCheck,
+  ExternalLink,
 } from 'lucide-react';
 import {
   Employee,
   CreateEmployeeDto,
   BulletinPaie,
   CreateBulletinDto,
+  Company,
   PayrollTaxBracket,
   PayrollContribution,
   PAYROLL_TEMPLATES,
@@ -38,6 +43,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PayslipSheet } from '../PayslipSheet';
 import { EmployeeFormModal } from '../EmployeeFormModal';
 import { GenerateBulletinModal } from '../GenerateBulletinModal';
+import { RhDocumentsModal, RhDocumentType } from '../RhDocumentsModal';
 
 export type PaieTabId =
   | 'bulletins'
@@ -275,6 +281,8 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
   const [selectedBulletinForDoc, setSelectedBulletinForDoc] = useState<BulletinPaie | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [printBatchBulletins, setPrintBatchBulletins] = useState<BulletinPaie[] | null>(null);
+  const [rhDocEmployee, setRhDocEmployee] = useState<Employee | null>(null);
+  const [rhDocInitialType, setRhDocInitialType] = useState<RhDocumentType>('certificat-travail');
 
   // Paramètres de paie
   const [smig, setSmig] = useState(String(company?.payrollSmig ?? ''));
@@ -769,6 +777,19 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
       { cnpsSal: 0, cnpsPat: 0, irpp: 0, cac: 0, tdl: 0, rav: 0, cf: 0 },
     );
   }, [periodBulletins]);
+
+  const openRhDocModal = (emp: Employee, type: RhDocumentType) => {
+    setRhDocEmployee(emp);
+    setRhDocInitialType(type);
+  };
+
+  const latestBulletinForRhEmployee = useMemo(() => {
+    if (!rhDocEmployee) return null;
+    const empBulletins = bulletins
+      .filter((b) => b.employeeId === rhDocEmployee.id)
+      .sort((a, b) => b.periodYear * 100 + b.periodMonth - (a.periodYear * 100 + a.periodMonth));
+    return empBulletins[0] || null;
+  }, [rhDocEmployee, bulletins]);
 
   const selectedEmployeeForDoc = selectedBulletinForDoc
     ? employees.find((e) => e.id === selectedBulletinForDoc.employeeId) || null
@@ -1412,13 +1433,29 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
                     <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
                       {fmtMoney(Number(e.salaireBase))}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => openEditEmployeeModal(e)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800"
-                      >
-                        <Pencil className="w-3 h-3" /> Modifier
-                      </button>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => openRhDocModal(e, 'certificat-travail')}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-violet-50 hover:bg-violet-100 text-[#1E1060] border border-violet-200"
+                          title="Générer le Certificat de travail (Code du travail)"
+                        >
+                          <Award className="w-3 h-3 text-[#6B4EFF]" /> Certificat
+                        </button>
+                        <button
+                          onClick={() => openRhDocModal(e, 'attestation-salaire')}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200"
+                          title="Générer l'Attestation de salaire (banque, visa, bailleur)"
+                        >
+                          <FileBadge className="w-3 h-3 text-emerald-700" /> Att. salaire
+                        </button>
+                        <button
+                          onClick={() => openEditEmployeeModal(e)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800"
+                        >
+                          <Pencil className="w-3 h-3" /> Modifier
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1498,12 +1535,21 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
 
       {/* ══════════════════ ONGLET 4 : CONTRATS & DOCS RH ══════════════════ */}
       {tab === 'contrats' && (
-        <div className="bg-white rounded-2xl border border-[#EDE9FE] shadow-sm overflow-hidden">
+        <div className="space-y-4">
+          <AcsComplianceCard
+            company={company}
+            onSaved={async () => {
+              await refreshCompany();
+              showToast('Statut ACS (CNPS) enregistré et synchronisé sur tous vos appareils.');
+            }}
+          />
+
+          <div className="bg-white rounded-2xl border border-[#EDE9FE] shadow-sm overflow-hidden">
           <div className="px-4 py-3.5 border-b border-[#EDE9FE] flex items-center justify-between flex-wrap gap-2">
             <div>
-              <h3 className="text-sm font-extrabold text-[#1E1060]">Contrats de travail &amp; conformité dossier RH</h3>
+              <h3 className="text-sm font-extrabold text-[#1E1060]">Contrats de travail &amp; documents RH salariés</h3>
               <p className="text-xs text-slate-600 mt-0.5">
-                Suivi des types de contrats (CDI/CDD/Stage), échéances de renouvellement, CCN et affiliation CNPS
+                Générez en 1 clic les certificats de travail, attestations de salaire et attestations de travail (PDF A4)
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs">
@@ -1523,9 +1569,8 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
                   <th className="px-4 py-3">Salarié</th>
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Début / Fin</th>
-                  <th className="px-4 py-3">Convention collective (CCN)</th>
                   <th className="px-4 py-3">Conformité CNPS</th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                  <th className="px-4 py-3 text-right">Documents RH (1 clic)</th>
                 </tr>
               </thead>
               <tbody>
@@ -1557,9 +1602,6 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
                           <div className="text-[10px] text-slate-500">Durée indéterminée</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-700 max-w-[220px] truncate">
-                        {e.conventionCollective || 'CCN Commerce'}
-                      </td>
                       <td className="px-4 py-3">
                         {e.numeroCNSS ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -1571,13 +1613,27 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={() => openEditEmployeeModal(e)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold"
-                        >
-                          Compléter fiche
-                        </button>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          <button
+                            onClick={() => openRhDocModal(e, 'certificat-travail')}
+                            className="px-2 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-[#1E1060] border border-violet-200 text-[10px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Award className="w-3 h-3 text-[#6B4EFF]" /> Certificat de travail
+                          </button>
+                          <button
+                            onClick={() => openRhDocModal(e, 'attestation-salaire')}
+                            className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-bold inline-flex items-center gap-1"
+                          >
+                            <FileBadge className="w-3 h-3 text-emerald-700" /> Att. salaire
+                          </button>
+                          <button
+                            onClick={() => openRhDocModal(e, 'attestation-travail')}
+                            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold"
+                          >
+                            Att. travail
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1586,11 +1642,19 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
             </table>
           </div>
         </div>
+        </div>
       )}
 
       {/* ══════════════════ ONGLET 5 : DÉCLARATIONS CNPS / IRPP ══════════════════ */}
       {tab === 'declarations' && (
         <div className="space-y-4">
+          <AcsComplianceCard
+            company={company}
+            onSaved={async () => {
+              await refreshCompany();
+              showToast('Statut ACS (CNPS) enregistré et synchronisé sur tous vos appareils.');
+            }}
+          />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Carte CNPS (Compte 431) */}
             <div className="bg-white rounded-2xl p-5 border border-[#EDE9FE] shadow-sm space-y-3">
@@ -1796,6 +1860,17 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
         currency={cur}
         onClose={() => setShowEmployeeModal(false)}
         onSubmit={handleSaveEmployee}
+      />
+
+      {/* ── MODAL DOCUMENTS RH (CERTIFICAT DE TRAVAIL, ATTESTATION SALAIRE & TRAVAIL) ── */}
+      <RhDocumentsModal
+        open={Boolean(rhDocEmployee)}
+        employee={rhDocEmployee}
+        company={company}
+        latestBulletin={latestBulletinForRhEmployee}
+        initialType={rhDocInitialType}
+        onClose={() => setRhDocEmployee(null)}
+        onSuccessToast={(msg) => showToast(msg)}
       />
 
       {/* ── MODAL GÉNÉRATION BULLETIN DE PAIE ── */}
@@ -2015,6 +2090,259 @@ const ContributionsEditor: React.FC<{
         ))}
         {items.length === 0 && <div className="text-[11px] text-slate-500 italic">Aucune cotisation définie.</div>}
       </div>
+    </div>
+  );
+};
+
+const AcsComplianceCard: React.FC<{
+  company: Company | null;
+  onSaved: () => Promise<void> | void;
+}> = ({ company, onSaved }) => {
+  const acs = company?.acsStatus;
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const isoToFrLocal = (iso?: string) => {
+    if (!iso) return '';
+    const p = iso.slice(0, 10).split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+  };
+  const maskFr = (raw: string) => {
+    const d = raw.replace(/\D/g, '').slice(0, 8);
+    if (d.length <= 2) return d;
+    if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
+    return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+  };
+  const frToIsoLocal = (fr: string) => {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fr.trim());
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : undefined;
+  };
+  const next15thFr = () => {
+    const now = new Date();
+    const y = now.getDate() > 15 ? (now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear()) : now.getFullYear();
+    const m = now.getDate() > 15 ? ((now.getMonth() + 1) % 12) + 1 : now.getMonth() + 1;
+    return `15/${String(m).padStart(2, '0')}/${y}`;
+  };
+
+  const [reference, setReference] = useState(acs?.reference || '');
+  const [cnpsEmpNo, setCnpsEmpNo] = useState(acs?.cnpsEmployerNumber || '');
+  const [issueDateFr, setIssueDateFr] = useState(isoToFrLocal(acs?.issueDate));
+  const [validUntilFr, setValidUntilFr] = useState(isoToFrLocal(acs?.validUntil) || next15thFr());
+  const [qrUrl, setQrUrl] = useState(acs?.qrVerificationUrl || '');
+  const [notes, setNotes] = useState(acs?.notes || '');
+
+  useEffect(() => {
+    setReference(acs?.reference || '');
+    setCnpsEmpNo(acs?.cnpsEmployerNumber || '');
+    setIssueDateFr(isoToFrLocal(acs?.issueDate));
+    setValidUntilFr(isoToFrLocal(acs?.validUntil) || next15thFr());
+    setQrUrl(acs?.qrVerificationUrl || '');
+    setNotes(acs?.notes || '');
+  }, [acs]);
+
+  const statusMeta = (() => {
+    if (!acs?.validUntil) {
+      return {
+        label: 'ACS non enregistrée',
+        detail: 'Enregistrez votre Attestation de Conformité Sociale CNPS pour activer le rappel du 15 du mois.',
+        badgeCls: 'bg-slate-100 text-slate-700 border-slate-300',
+        borderCls: 'border-slate-200',
+      };
+    }
+    const end = new Date(`${acs.validUntil.slice(0, 10)}T23:59:59`);
+    const daysLeft = Math.ceil((end.getTime() - Date.now()) / 86400000);
+    if (daysLeft < 0) {
+      return {
+        label: `Expirée depuis ${Math.abs(daysLeft)} jour(s)`,
+        detail: `Renouvelez votre ACS sur le portail CNPS (coût 3 000 FCFA, valable jusqu'au 15 du mois).`,
+        badgeCls: 'bg-rose-50 text-rose-800 border-rose-200',
+        borderCls: 'border-rose-200',
+      };
+    }
+    if (daysLeft <= 5) {
+      return {
+        label: `À renouveler (J-${daysLeft})`,
+        detail: `Expire le ${isoToFrLocal(acs.validUntil)} · Préparez le renouvellement CNPS (3 000 FCFA).`,
+        badgeCls: 'bg-amber-50 text-amber-900 border-amber-200',
+        borderCls: 'border-amber-200',
+      };
+    }
+    return {
+      label: `Conforme · Valide (J-${daysLeft})`,
+      detail: `Valable jusqu'au ${isoToFrLocal(acs.validUntil)}${acs.reference ? ` · Réf. ${acs.reference}` : ''}`,
+      badgeCls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      borderCls: 'border-emerald-200',
+    };
+  })();
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await api.updateAcsStatus({
+        reference: reference.trim() || undefined,
+        cnpsEmployerNumber: cnpsEmpNo.trim() || undefined,
+        issueDate: frToIsoLocal(issueDateFr),
+        validUntil: frToIsoLocal(validUntilFr),
+        qrVerificationUrl: qrUrl.trim() || undefined,
+        notes: notes.trim() || undefined,
+      });
+      await onSaved();
+      setEditing(false);
+    } catch (err: any) {
+      setError(err?.message || "Impossible d'enregistrer le statut ACS.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className={`bg-white rounded-2xl p-4 sm:p-5 border ${statusMeta.borderCls} shadow-sm space-y-3`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1E1060] border border-blue-200 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 text-[#2563EB]" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm font-extrabold text-[#1E1060]">
+                Attestation de Conformité Sociale (ACS — CNPS Cameroun)
+              </h3>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${statusMeta.badgeCls}`}>
+                {statusMeta.label}
+              </span>
+            </div>
+            <p className="text-xs text-slate-700 mt-0.5">{statusMeta.detail}</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Remplace l&apos;APS depuis août 2025 · Valable jusqu&apos;au 15 du mois en cours · Coût 3 000 FCFA · Vérifiable par QR code CNPS
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {acs?.qrVerificationUrl && (
+            <a
+              href={acs.qrVerificationUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Vérifier QR
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            className="px-3.5 py-1.5 rounded-xl bg-[#6B4EFF] hover:bg-[#5538E0] text-white text-xs font-bold"
+          >
+            {editing ? 'Fermer' : acs?.validUntil ? 'Mettre à jour l’ACS' : 'Enregistrer mon ACS'}
+          </button>
+        </div>
+      </div>
+
+      {editing && (
+        <form onSubmit={handleSave} className="pt-3 border-t border-slate-100 space-y-3">
+          {error && <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2.5">{error}</div>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">N° de référence ACS</label>
+              <input
+                type="text"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="Ex : ACS-2026-004812"
+                className="w-full rounded-xl px-3 py-1.5 text-xs font-mono border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">N° Employeur CNPS</label>
+              <input
+                type="text"
+                value={cnpsEmpNo}
+                onChange={(e) => setCnpsEmpNo(e.target.value)}
+                placeholder="Ex : 310-0104852-000"
+                className="w-full rounded-xl px-3 py-1.5 text-xs font-mono border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Délivrée le (jj/mm/aaaa)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={issueDateFr}
+                onChange={(e) => setIssueDateFr(maskFr(e.target.value))}
+                placeholder="jj/mm/aaaa"
+                maxLength={10}
+                className="w-full rounded-xl px-3 py-1.5 text-xs font-mono border border-slate-200"
+              />
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[11px] font-bold text-slate-700">Valable jusqu&apos;au</label>
+                <button
+                  type="button"
+                  onClick={() => setValidUntilFr(next15thFr())}
+                  className="text-[10px] font-bold text-[#6B4EFF] hover:underline"
+                >
+                  15 du mois
+                </button>
+              </div>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={validUntilFr}
+                onChange={(e) => setValidUntilFr(maskFr(e.target.value))}
+                placeholder="15/mm/aaaa"
+                maxLength={10}
+                className="w-full rounded-xl px-3 py-1.5 text-xs font-mono border border-slate-200"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Lien de vérification QR code CNPS (optionnel)
+              </label>
+              <input
+                type="url"
+                value={qrUrl}
+                onChange={(e) => setQrUrl(e.target.value)}
+                placeholder="https://..."
+                className="w-full rounded-xl px-3 py-1.5 text-xs border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Notes (marchés publics, agrément…)</label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Ex : Renouvelée en ligne CNPS"
+                className="w-full rounded-xl px-3 py-1.5 text-xs border border-slate-200"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Enregistrer l&apos;ACS
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 };
