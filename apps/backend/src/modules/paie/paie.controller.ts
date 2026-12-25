@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { PaieService } from './paie.service';
 import { PdfService } from '../../common/services/pdf.service';
@@ -47,7 +47,7 @@ export class PaieController {
     @Param('id') id: string,
     @Body()
     body: {
-      type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail';
+      type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail' | 'solde-tout-compte';
       dateSortie?: string;
       postesSuccessifs?: Array<{ poste: string; debut: string; fin: string }>;
       destinataire?: string;
@@ -56,13 +56,16 @@ export class PaieController {
       lieuSignature?: string;
       dateSignature?: string;
       includeNet?: boolean;
+      modePaiement?: string;
+      soldeItems?: Array<{ label: string; amount: number; isDeduction?: boolean }>;
     },
     @Res() res: Response,
   ) {
     const docType =
       body?.type === 'certificat-travail' ||
       body?.type === 'attestation-salaire' ||
-      body?.type === 'attestation-travail'
+      body?.type === 'attestation-travail' ||
+      body?.type === 'solde-tout-compte'
         ? body.type
         : 'attestation-travail';
     const data = await this.service.getEmployeeForRhDocument(user.companyId, id);
@@ -88,6 +91,29 @@ export class PaieController {
   @Get('bulletins')
   getBulletins(@CurrentUser() user: AuthenticatedUser) {
     return this.service.getBulletins(user.companyId);
+  }
+
+  @Get('bulletins/justificatif-paiement/pdf')
+  async getPaymentProofPdf(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('year') yearStr: string | undefined,
+    @Query('month') monthStr: string | undefined,
+    @Res() res: Response,
+  ) {
+    const year = yearStr ? Number(yearStr) : undefined;
+    const month = monthStr ? Number(monthStr) : undefined;
+    const data = await this.service.getPaymentProofData(
+      user.companyId,
+      Number.isFinite(year) ? year : undefined,
+      Number.isFinite(month) ? month : undefined,
+    );
+    const buffer = await this.pdfService.generatePayrollPaymentProofPdf(data);
+    const suffix = year && month ? `${year}-${String(month).padStart(2, '0')}` : year ? `${year}` : 'global';
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="justificatif-paiement-salaires-${suffix}.pdf"`,
+    });
+    res.send(buffer);
   }
 
   @Get('bulletins/:id/pdf')

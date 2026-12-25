@@ -247,6 +247,39 @@ export class PaieService {
     };
   }
 
+  async getPaymentProofData(companyId: string, year?: number, month?: number) {
+    const [company, employees, allBulletins] = await Promise.all([
+      this.companyRepo.findOne({ where: { id: companyId } }),
+      this.employeeRepo.find({ where: { companyId } }),
+      this.bulletinRepo.find({
+        where: { companyId },
+        order: { periodYear: 'DESC', periodMonth: 'DESC', employeeName: 'ASC' },
+      }),
+    ]);
+
+    const filtered = allBulletins.filter((b) => {
+      if (year && b.periodYear !== year) return false;
+      if (month && b.periodMonth !== month) return false;
+      return true;
+    });
+
+    const employeesById = new Map<string, EmployeeEntity>();
+    for (const e of employees) employeesById.set(e.id, e);
+
+    const MONTHS = [
+      'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+      'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
+    ];
+    const periodLabel =
+      year && month
+        ? `${MONTHS[month - 1]} ${year}`
+        : year
+          ? `Exercice ${year}`
+          : 'Toutes périodes';
+
+    return { company, bulletins: filtered, employeesById, periodLabel };
+  }
+
   async createBulletin(companyId: string, userId: string, dto: CreateBulletinDto): Promise<BulletinPaieEntity> {
     const employee = await this.employeeRepo.findOne({ where: { id: dto.employeeId, companyId } });
     if (!employee) throw new NotFoundException('Employé introuvable');

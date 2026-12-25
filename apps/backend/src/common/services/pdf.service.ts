@@ -1626,7 +1626,7 @@ export class PdfService {
    * - attestation-travail (attestation succincte de présence en poste)
    */
   async generateRhDocumentPdf(params: {
-    type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail';
+    type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail' | 'solde-tout-compte';
     employee: EmployeeEntity;
     company: CompanyEntity | null;
     latestBulletin: BulletinPaieEntity | null;
@@ -1639,6 +1639,8 @@ export class PdfService {
       lieuSignature?: string;
       dateSignature?: string;
       includeNet?: boolean;
+      modePaiement?: string;
+      soldeItems?: Array<{ label: string; amount: number; isDeduction?: boolean }>;
     };
   }): Promise<Buffer> {
     const { type, employee, company, latestBulletin, options = {} } = params;
@@ -1648,7 +1650,9 @@ export class PdfService {
         ? 'CERTIFICAT DE TRAVAIL'
         : type === 'attestation-salaire'
           ? 'ATTESTATION DE SALAIRE'
-          : 'ATTESTATION DE TRAVAIL';
+          : type === 'solde-tout-compte'
+            ? 'RECU POUR SOLDE DE TOUT COMPTE'
+            : 'ATTESTATION DE TRAVAIL';
 
     const doc = new PDFDocument({
       margin: 52,
@@ -1915,6 +1919,95 @@ export class PdfService {
       doc.fillColor(DARK).font('Helvetica').fontSize(10.5)
         .text(destText, M, y, { width: W, align: 'justify', lineGap: 4 });
       y = doc.y + 32;
+    } else if (type === 'solde-tout-compte') {
+      const dateSortie = fmtDateFr(options.dateSortie || new Date().toISOString().slice(0, 10));
+      const modeReg = txt(options.modePaiement || employee.modePaiement || 'Virement');
+      const items =
+        options.soldeItems && options.soldeItems.length > 0
+          ? options.soldeItems
+          : [{ label: 'Dernier salaire net dû', amount: Number(latestBulletin?.net ?? employee.salaireBase ?? 0) }];
+      const totalNet = Math.max(
+        0,
+        items.reduce((s, it) => s + (it.isDeduction ? -Math.abs(Number(it.amount) || 0) : Number(it.amount) || 0), 0),
+      );
+
+      doc.text(
+        txt(
+          `Je soussigné(e), ${civ} ${empName} (Matricule : ${employee.matricule}, Emploi : ${employee.poste}), reconnais avoir reçu de la société ${compName}, à l'occasion de la cessation de mon contrat de travail en date du ${dateSortie}, la somme totale nette de :`,
+        ),
+        M,
+        y,
+        { width: W, align: 'justify', lineGap: 4 },
+      );
+      y = doc.y + 12;
+
+      doc.roundedRect(M, y, W, 32, 4).fillAndStroke('#D9EAD9', ACCENT);
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(12.5)
+        .text(`${fmtMoney(totalNet)}  (Règlement par : ${modeReg})`, M + 10, y + 9, { width: W - 20, align: 'center' });
+      y += 44;
+
+      doc.fillColor(DARK).font('Helvetica').fontSize(9.5)
+        .text('Détail des sommes versées et retenues pour solde de tout compte :', M, y, { width: W });
+      y = doc.y + 8;
+
+      doc.rect(M, y, W, 21).fillAndStroke('#E2E8F0', BORDER);
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(9)
+        .text('Désignation', M + 10, y + 6, { width: W * 0.68 })
+        .text(`Montant (${cur})`, M + W * 0.68, y + 6, { width: W * 0.32 - 10, align: 'right' });
+      y += 21;
+
+      doc.font('Helvetica').fontSize(9.5).fillColor(DARK);
+      for (const it of items) {
+        const amt = Number(it.amount) || 0;
+        if (amt === 0) continue;
+        doc.rect(M, y, W, 20).strokeColor(BORDER).stroke();
+        doc.text(txt(it.label), M + 10, y + 5.5, { width: W * 0.68 })
+          .text(it.isDeduction ? `- ${fmtMoney(Math.abs(amt))}` : fmtMoney(amt), M + W * 0.68, y + 5.5, {
+            width: W * 0.32 - 10,
+            align: 'right',
+          });
+        y += 20;
+      }
+
+      doc.rect(M, y, W, 22).fillAndStroke('#F1F5F9', ACCENT);
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(10)
+        .text('NET TOTAL PERÇU POUR SOLDE DE TOUT COMPTE', M + 10, y + 6, { width: W * 0.68 })
+        .text(fmtMoney(totalNet), M + W * 0.68, y + 6, { width: W * 0.32 - 10, align: 'right' });
+      y += 34;
+
+      doc.fillColor(DARK).font('Helvetica').fontSize(9.5)
+        .text(
+          'Ce versement solde l\'ensemble des salaires, primes, accessoires et indemnités dus au titre de l\'exécution et de la cessation du contrat de travail. Le présent reçu est établi en deux exemplaires originaux, dont un remis au salarié.',
+          M,
+          y,
+          { width: W, align: 'justify', lineGap: 3.5 },
+        );
+      y = doc.y + 18;
+
+      // Double bloc signature : Employeur à gauche, Salarié à droite
+      doc.fillColor(DARK).font('Helvetica').fontSize(9.5)
+        .text(txt(`Fait en double exemplaire à ${lieu}, le ${sigDate}`), M, y, { width: W, align: 'right' });
+      y += 20;
+
+      const halfW = (W - 20) / 2;
+      doc.rect(M, y, halfW, 92).strokeColor(BORDER).stroke();
+      doc.rect(M + halfW + 20, y, halfW, 92).strokeColor(BORDER).stroke();
+
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(9)
+        .text('Pour l\'Employeur', M + 8, y + 8, { width: halfW - 16, align: 'center' })
+        .text('Le Salarié', M + halfW + 28, y + 8, { width: halfW - 16, align: 'center' });
+      doc.fillColor(MUTED).font('Helvetica').fontSize(8)
+        .text(sigFonction, M + 8, y + 22, { width: halfW - 16, align: 'center' })
+        .text('Mention manuscrite : « Lu et approuvé,', M + halfW + 28, y + 21, { width: halfW - 16, align: 'center' })
+        .text('bon pour solde de tout compte »', M + halfW + 28, y + 31, { width: halfW - 16, align: 'center' });
+      doc.fillColor(DARK).font('Helvetica-Bold').fontSize(9)
+        .text(sigNom, M + 8, y + 74, { width: halfW - 16, align: 'center' })
+        .text(`${civ} ${empName}`, M + halfW + 28, y + 74, { width: halfW - 16, align: 'center' });
+
+      doc.strokeColor(BORDER).lineWidth(0.5).moveTo(M, 790).lineTo(M + W, 790).stroke();
+      doc.fillColor(MUTED).font('Helvetica').fontSize(7.5)
+        .text(txt(`${compName} · Reçu pour solde de tout compte (document pratique, non obligatoire)`), M, 796, { width: W, align: 'center' });
+      return toBuffer(doc);
     } else {
       // Attestation de travail (succincte)
       const dateEntree = fmtDateFr(employee.dateEmbauche);
@@ -1973,6 +2066,183 @@ export class PdfService {
         796,
         { width: W, align: 'center' },
       );
+
+    return toBuffer(doc);
+  }
+
+  /**
+   * Génère le Justificatif / État d'émargement de paiement des salaires (A4 Paysage)
+   * conforme à l'article 69(1) du Code du travail camerounais (à conserver comme pièce
+   * comptable et à présenter à l'Inspection du travail).
+   */
+  async generatePayrollPaymentProofPdf(params: {
+    company: CompanyEntity | null;
+    bulletins: BulletinPaieEntity[];
+    employeesById: Map<string, EmployeeEntity>;
+    periodLabel: string;
+  }): Promise<Buffer> {
+    const { company, bulletins, employeesById, periodLabel } = params;
+    const cur = company?.currency || 'XAF';
+    const doc = new PDFDocument({
+      margin: 34,
+      size: 'A4',
+      layout: 'landscape',
+      info: {
+        Title: `Justificatif de paiement des salaires - ${periodLabel}`,
+        Author: company?.legalName || company?.name || 'MELO COMPTA',
+      },
+    }) as unknown as PDFKit.PDFDocument;
+
+    const M = 34;
+    const PAGE_W = 841.89;
+    const PAGE_H = 595.28;
+    const W = PAGE_W - M * 2; // ~773.89pt
+    const NAVY = '#1E1060';
+    const DARK = '#111827';
+    const MUTED = '#4B5563';
+    const BORDER = '#64748B';
+
+    const txt = (s: unknown) =>
+      String(s ?? '')
+        .replace(/[\u00A0\u202F]/g, ' ')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/[\u2013\u2014]/g, '-');
+
+    const fmtMoney = (n: number) =>
+      `${Math.round(n || 0)
+        .toString()
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${cur}`;
+
+    const compName = txt(company?.legalName || company?.name || 'ENTREPRISE').toUpperCase();
+
+    const drawHeader = () => {
+      doc.rect(M, 26, W, 3.5).fill(NAVY);
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(12)
+        .text(compName, M, 36, { width: W * 0.55 });
+      doc.fillColor(MUTED).font('Helvetica').fontSize(8)
+        .text(
+          txt(
+            [
+              company?.rccm ? `RCCM : ${company.rccm}` : '',
+              company?.nif || company?.taxNumber ? `NIU : ${company.nif || company.taxNumber}` : '',
+              company?.acsStatus?.cnpsEmployerNumber ? `CNPS : ${company.acsStatus.cnpsEmployerNumber}` : '',
+            ]
+              .filter(Boolean)
+              .join('  |  '),
+          ),
+          M,
+          51,
+          { width: W * 0.55 },
+        );
+
+      doc.roundedRect(M + W * 0.56, 34, W * 0.44, 34, 4).fillAndStroke('#F1F5F9', NAVY);
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(10.5)
+        .text('JUSTIFICATIF DE PAIEMENT DES SALAIRES', M + W * 0.56 + 6, 39, { width: W * 0.44 - 12, align: 'center' });
+      doc.fillColor(MUTED).font('Helvetica').fontSize(8)
+        .text(txt(`Article 69(1) du Code du travail · Période : ${periodLabel}`), M + W * 0.56 + 6, 54, {
+          width: W * 0.44 - 12,
+          align: 'center',
+        });
+    };
+
+    const cols = [
+      { label: 'N°', w: 28, align: 'center' as const },
+      { label: 'Matricule', w: 62, align: 'center' as const },
+      { label: 'Nom & Prénom(s)', w: 158, align: 'left' as const },
+      { label: 'Emploi occupé', w: 120, align: 'left' as const },
+      { label: 'Mode règlement', w: 78, align: 'center' as const },
+      { label: `Net à payer (${cur})`, w: 98, align: 'right' as const },
+      { label: 'Date paiement', w: 72, align: 'center' as const },
+      { label: 'Émargement salarié (ou 2 témoins)', w: W - 616, align: 'center' as const },
+    ];
+
+    const drawTableHeader = (y: number) => {
+      doc.rect(M, y, W, 22).fillAndStroke('#E2E8F0', BORDER);
+      let cx = M;
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(8);
+      for (const c of cols) {
+        doc.moveTo(cx, y).lineTo(cx, y + 22).strokeColor(BORDER).lineWidth(0.5).stroke();
+        doc.text(c.label, cx + 4, y + 6.5, { width: c.w - 8, align: c.align, lineBreak: false });
+        cx += c.w;
+      }
+      return y + 22;
+    };
+
+    drawHeader();
+    let y = drawTableHeader(80);
+    const rowH = 26;
+    let totalNet = 0;
+
+    bulletins.forEach((b, idx) => {
+      if (y + rowH > PAGE_H - 95) {
+        doc.addPage({ margin: 34, size: 'A4', layout: 'landscape' });
+        drawHeader();
+        y = drawTableHeader(80);
+      }
+      const emp = employeesById.get(b.employeeId);
+      const d = (b.details || {}) as Record<string, any>;
+      const mode = txt(b.paymentMethod || d.modePaiement || emp?.modePaiement || 'Virement');
+      const payDate = b.paidAt
+        ? new Date(b.paidAt).toLocaleDateString('fr-FR')
+        : d.datePaiement
+          ? new Date(d.datePaiement).toLocaleDateString('fr-FR')
+          : '—';
+      const net = Number(b.net || 0);
+      totalNet += net;
+
+      doc.rect(M, y, W, rowH).strokeColor(BORDER).lineWidth(0.5).stroke();
+      let cx = M;
+      const vals = [
+        String(idx + 1),
+        txt(emp?.matricule || '—'),
+        txt(b.employeeName),
+        txt(emp?.poste || '—'),
+        mode,
+        fmtMoney(net),
+        payDate,
+        b.status === 'PAYE' && mode.toLowerCase().includes('virement') ? 'Payé par virement' : '',
+      ];
+
+      doc.fillColor(DARK).font('Helvetica').fontSize(8.2);
+      cols.forEach((c, ci) => {
+        if (ci > 0) doc.moveTo(cx, y).lineTo(cx, y + rowH).strokeColor(BORDER).lineWidth(0.45).stroke();
+        if (ci === 5) doc.font('Helvetica-Bold');
+        else doc.font('Helvetica');
+        doc.text(vals[ci], cx + 4, y + 8, { width: c.w - 8, align: c.align, lineBreak: false });
+        cx += c.w;
+      });
+      y += rowH;
+    });
+
+    // Ligne Total
+    doc.rect(M, y, W, 24).fillAndStroke('#D9EAD9', NAVY);
+    doc.fillColor(DARK).font('Helvetica-Bold').fontSize(9)
+      .text(`TOTAL NET PAYÉ (${bulletins.length} salarié(s))`, M + 10, y + 7, { width: 420 })
+      .text(fmtMoney(totalNet), M + 446, y + 7, { width: 90, align: 'right' });
+    y += 34;
+
+    // Certification Employeur (Art. 69(1))
+    const certY = Math.min(y, PAGE_H - 80);
+    doc.fillColor(DARK).font('Helvetica').fontSize(8.5)
+      .text(
+        txt(
+          `Certifié sincère et véritable par l'employeur (${compName}) conformément à l'article 69(1) du Code du travail. Pièce comptable à conserver et à présenter à toute réquisition de l'Inspection du travail.`,
+        ),
+        M,
+        certY,
+        { width: W * 0.62 },
+      );
+
+    const sigX = M + W * 0.66;
+    const sigW = W * 0.34;
+    const city = txt(company?.city || 'Douala');
+    const todayStr = new Date().toLocaleDateString('fr-FR');
+    doc.font('Helvetica-Bold').fontSize(8.5)
+      .text(txt(`Fait à ${city}, le ${todayStr} — Cachet & signature employeur`), sigX, certY, {
+        width: sigW,
+        align: 'center',
+      });
 
     return toBuffer(doc);
   }

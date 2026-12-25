@@ -27,6 +27,8 @@ import {
   FileBadge,
   ShieldCheck,
   ExternalLink,
+  Receipt,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   Employee,
@@ -692,20 +694,25 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
       `CAC/IRPP (${cur})`,
       `TDL (${cur})`,
       `RAV (${cur})`,
-      `Crédit Foncier (${cur})`,
-      `Total Impôts (${cur})`,
+      `Crédit Foncier Sal. 1% (${cur})`,
+      `CFC Patronal 1.5% (${cur})`,
+      `FNE Patronal 1% (${cur})`,
+      `Total Impôts + CFC/FNE (${cur})`,
     ];
     const rows = periodBulletins.map((b) => {
       const emp = employeeMap.get(b.employeeId);
       const br = getOtherDeductionsBreakdown(b);
+      const brut = Number(b.brut || 0);
+      const cfcPat = Math.round(brut * 0.015);
+      const fnePat = Math.round(brut * 0.01);
       const totalCnps = Number(b.totalCotisationsSalariales) + Number(b.totalCotisationsPatronales);
-      const totalImpots = Number(b.irpp) + br.cac + br.tdl + br.rav + br.cf;
+      const totalImpots = Number(b.irpp) + br.cac + br.tdl + br.rav + br.cf + cfcPat + fnePat;
       return [
         emp?.matricule || '',
         emp?.numeroCNSS || '',
         normalizeEmployeeName(b.employeeName),
         `${MONTHS_FR[b.periodMonth - 1]} ${b.periodYear}`,
-        Math.round(Number(b.brut)),
+        Math.round(brut),
         Math.round(Number(b.salaireImposable)),
         Math.round(Number(b.totalCotisationsSalariales)),
         Math.round(Number(b.totalCotisationsPatronales)),
@@ -715,12 +722,64 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
         Math.round(br.tdl),
         Math.round(br.rav),
         Math.round(br.cf),
+        cfcPat,
+        fnePat,
         Math.round(totalImpots),
       ];
     });
     const suffix = activePeriodMeta ? `${activePeriodMeta.year}-${String(activePeriodMeta.month).padStart(2, '0')}` : String(defaultYear);
-    downloadCsv(`declaration-cnps-irpp-${suffix}.csv`, headers, rows);
-    showToast('Export Déclaration CNPS / DIPE téléchargé.');
+    downloadCsv(`declaration-dipe-irpp-cfc-fne-${suffix}.csv`, headers, rows);
+    showToast('Export Déclaration fiscale DIPE / CFC / FNE téléchargé.');
+  };
+
+  const handleExportCnpsMonthlyCsv = () => {
+    const headers = [
+      'Matricule',
+      'N° Assuré CNPS',
+      'Nom & Prénom(s)',
+      'Période',
+      'Jours / Heures',
+      `Salaire Brut (${cur})`,
+      `Assiette CNPS (${cur})`,
+      `Part Salariale (${cur})`,
+      `Part Patronale + AT (${cur})`,
+      `Total CNPS (${cur})`,
+    ];
+    const rows = periodBulletins.map((b) => {
+      const emp = employeeMap.get(b.employeeId);
+      const brut = Number(b.brut || 0);
+      const assiette = Math.min(brut, 750000);
+      const sal = Number(b.totalCotisationsSalariales || 0);
+      const pat = Number(b.totalCotisationsPatronales || 0);
+      return [
+        emp?.matricule || '',
+        emp?.numeroCNSS || '',
+        normalizeEmployeeName(b.employeeName),
+        `${MONTHS_FR[b.periodMonth - 1]} ${b.periodYear}`,
+        Number(b.details?.nombreJours ?? emp?.horaire ?? 30),
+        Math.round(brut),
+        Math.round(assiette),
+        Math.round(sal),
+        Math.round(pat),
+        Math.round(sal + pat),
+      ];
+    });
+    const suffix = activePeriodMeta ? `${activePeriodMeta.year}-${String(activePeriodMeta.month).padStart(2, '0')}` : String(defaultYear);
+    downloadCsv(`declaration-mensuelle-cnps-${suffix}.csv`, headers, rows);
+    showToast('Export Déclaration mensuelle CNPS (télédéclaration) téléchargé.');
+  };
+
+  const handleDownloadPaymentProof = async () => {
+    if (isUsingDemoData) {
+      showToast('Générez au moins un bulletin réel pour éditer le justificatif officiel Art. 69(1).');
+      return;
+    }
+    try {
+      await api.downloadPaymentProofPdf(activePeriodMeta?.year, activePeriodMeta?.month);
+      showToast('Justificatif de paiement des salaires (Art. 69(1)) téléchargé.');
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Erreur lors du téléchargement du justificatif de paiement.');
+    }
   };
 
   const handlePrintAllFiltered = () => {
@@ -760,23 +819,43 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
     }
   };
 
-  // Agrégations Déclarations CNPS / IRPP
+  // Agrégations Déclarations CNPS / IRPP / CFC-FNE
   const declTotals = useMemo(() => {
     return periodBulletins.reduce(
       (acc, b) => {
         const br = getOtherDeductionsBreakdown(b);
+        const brut = Number(b.brut) || 0;
+        const cfSal = br.cf > 0 ? br.cf : Math.round((Number(b.salaireImposable) || brut) * 0.01);
+        acc.brut += brut;
         acc.cnpsSal += Number(b.totalCotisationsSalariales) || 0;
         acc.cnpsPat += Number(b.totalCotisationsPatronales) || 0;
         acc.irpp += Number(b.irpp) || 0;
         acc.cac += br.cac;
         acc.tdl += br.tdl;
         acc.rav += br.rav;
-        acc.cf += br.cf;
+        acc.cfSal += cfSal;
+        acc.cfPat += Math.round(brut * 0.015); // CFC patronal 1,5 %
+        acc.fnePat += Math.round(brut * 0.01); // FNE patronal 1 %
         return acc;
       },
-      { cnpsSal: 0, cnpsPat: 0, irpp: 0, cac: 0, tdl: 0, rav: 0, cf: 0 },
+      { brut: 0, cnpsSal: 0, cnpsPat: 0, irpp: 0, cac: 0, tdl: 0, rav: 0, cfSal: 0, cfPat: 0, fnePat: 0 },
     );
   }, [periodBulletins]);
+
+  // Échéance légale CNPS & DGI : au plus tard le 15 du mois suivant
+  const declarationDeadline = useMemo(() => {
+    const refYear = activePeriodMeta?.year || defaultYear;
+    const refMonth = activePeriodMeta?.month || (now.getMonth() + 1);
+    const dueYear = refMonth === 12 ? refYear + 1 : refYear;
+    const dueMonth = refMonth === 12 ? 1 : refMonth + 1;
+    const dueDate = new Date(dueYear, dueMonth - 1, 15, 23, 59, 59);
+    const daysLeft = Math.ceil((dueDate.getTime() - Date.now()) / 86400000);
+    return {
+      dateLabel: `15 ${MONTHS_FR[dueMonth - 1]} ${dueYear}`,
+      daysLeft,
+      periodName: `${MONTHS_FR[refMonth - 1]} ${refYear}`,
+    };
+  }, [activePeriodMeta, defaultYear]);
 
   const openRhDocModal = (emp: Employee, type: RhDocumentType) => {
     setRhDocEmployee(emp);
@@ -980,6 +1059,16 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-slate-600" />
                   <span>Exporter CSV</span>
+                </button>
+
+                <button
+                  onClick={handleDownloadPaymentProof}
+                  disabled={filteredBulletins.length === 0}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition-colors"
+                  title="État d'émargement & justificatif de paiement des salaires (Art. 69(1) Code du travail)"
+                >
+                  <ClipboardCheck className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Justificatif (Art. 69)</span>
                 </button>
 
                 <button
@@ -1619,7 +1708,13 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
                             onClick={() => openRhDocModal(e, 'certificat-travail')}
                             className="px-2 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-[#1E1060] border border-violet-200 text-[10px] font-bold inline-flex items-center gap-1"
                           >
-                            <Award className="w-3 h-3 text-[#6B4EFF]" /> Certificat de travail
+                            <Award className="w-3 h-3 text-[#6B4EFF]" /> Certificat
+                          </button>
+                          <button
+                            onClick={() => openRhDocModal(e, 'solde-tout-compte')}
+                            className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-[10px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Receipt className="w-3 h-3 text-blue-700" /> Solde tout compte
                           </button>
                           <button
                             onClick={() => openRhDocModal(e, 'attestation-salaire')}
@@ -1655,31 +1750,70 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
               showToast('Statut ACS (CNPS) enregistré et synchronisé sur tous vos appareils.');
             }}
           />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Carte CNPS (Compte 431) */}
+          {/* Bandeau échéance légale CNPS & DGI (avant le 15 du mois suivant) */}
+          <div className="bg-white rounded-2xl px-5 py-3.5 border border-[#EDE9FE] shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs">
+              <Calendar className="w-4 h-4 text-[#6B4EFF] shrink-0" />
+              <div>
+                <span className="font-extrabold text-[#1E1060]">
+                  Échéance légale CNPS, IRPP + CAC &amp; CFC / FNE ({declarationDeadline.periodName}) :
+                </span>{' '}
+                <strong className="text-slate-900">au plus tard le {declarationDeadline.dateLabel}</strong>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                  declarationDeadline.daysLeft < 0
+                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                    : declarationDeadline.daysLeft <= 5
+                      ? 'bg-amber-50 text-amber-900 border-amber-200'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                }`}
+              >
+                {declarationDeadline.daysLeft < 0
+                  ? `Échéance dépassée (${Math.abs(declarationDeadline.daysLeft)} j)`
+                  : `J-${declarationDeadline.daysLeft} avant le 15`}
+              </span>
+              <button
+                onClick={handleDownloadPaymentProof}
+                disabled={periodBulletins.length === 0}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" /> Justificatif paiement (Art. 69)
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Carte 1 : Déclaration mensuelle CNPS (Compte 431) */}
             <div className="bg-white rounded-2xl p-5 border border-[#EDE9FE] shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-[#6B4EFF]" />
-                  <h3 className="text-sm font-extrabold text-[#1E1060]">
-                    Déclaration CNPS / Sécurité sociale (Compte 431)
+                  <h3 className="text-xs font-extrabold text-[#1E1060] uppercase tracking-wide">
+                    CNPS mensuelle (431)
                   </h3>
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-50 text-[#1E1060]">
-                  {activePeriodMeta ? activePeriodMeta.label : `Exercice ${defaultYear}`}
-                </span>
+                <button
+                  onClick={handleExportCnpsMonthlyCsv}
+                  disabled={periodBulletins.length === 0}
+                  className="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 disabled:opacity-50 text-[#1E1060] text-[10px] font-bold inline-flex items-center gap-1 border border-violet-200"
+                >
+                  <FileSpreadsheet className="w-3 h-3" /> Export CNPS
+                </button>
               </div>
-              <div className="space-y-2 text-xs tabular-nums">
-                <div className="flex justify-between py-1.5 border-b border-slate-100">
-                  <span className="text-slate-700">Part salariale retenue (520)</span>
+              <div className="space-y-1.5 text-xs tabular-nums">
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-700">Part salariale (520)</span>
                   <strong className="font-mono text-slate-900">{fmtMoney(declTotals.cnpsSal)}</strong>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-slate-100">
-                  <span className="text-slate-700">Part patronale &amp; AT (540 / 555)</span>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-700">Part patronale &amp; AT (540/555)</span>
                   <strong className="font-mono text-slate-900">{fmtMoney(declTotals.cnpsPat)}</strong>
                 </div>
                 <div className="flex justify-between pt-2 text-sm">
-                  <span className="font-extrabold text-[#1E1060]">Total CNPS à reverser</span>
+                  <span className="font-extrabold text-[#1E1060]">Total CNPS</span>
                   <strong className="font-mono font-extrabold text-[#6B4EFF]">
                     {fmtMoney(declTotals.cnpsSal + declTotals.cnpsPat)}
                   </strong>
@@ -1687,40 +1821,67 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
               </div>
             </div>
 
-            {/* Carte DIPE / Impôts (Compte 447) */}
+            {/* Carte 2 : Déclaration Fiscale DGI — IRPP + CAC (Compte 447) */}
             <div className="bg-white rounded-2xl p-5 border border-[#EDE9FE] shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Briefcase className="w-4 h-4 text-emerald-700" />
-                  <h3 className="text-sm font-extrabold text-[#1E1060]">
-                    Déclaration Fiscale DIPE / Impôts (Compte 447)
+                  <h3 className="text-xs font-extrabold text-[#1E1060] uppercase tracking-wide">
+                    DGI · IRPP + CAC (447)
                   </h3>
                 </div>
                 <button
                   onClick={handleExportDipeCsv}
                   disabled={periodBulletins.length === 0}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-[11px] font-bold inline-flex items-center gap-1"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-900 text-[10px] font-bold inline-flex items-center gap-1 border border-emerald-200"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" /> Export DIPE CSV
+                  <FileSpreadsheet className="w-3 h-3" /> Export DIPE
                 </button>
               </div>
               <div className="space-y-1.5 text-xs tabular-nums">
                 <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-700">IRPP (525) + CAC/IRPP (530)</span>
-                  <strong className="font-mono text-slate-900">
-                    {fmtMoney(declTotals.irpp + declTotals.cac)}
-                  </strong>
+                  <span className="text-slate-700">IRPP (525) + CAC 10% (530)</span>
+                  <strong className="font-mono text-slate-900">{fmtMoney(declTotals.irpp + declTotals.cac)}</strong>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-700">TDL (500) + RAV (505) + Crédit Foncier (535)</span>
-                  <strong className="font-mono text-slate-900">
-                    {fmtMoney(declTotals.tdl + declTotals.rav + declTotals.cf)}
-                  </strong>
+                  <span className="text-slate-700">TDL (500) + RAV / CRTV (505)</span>
+                  <strong className="font-mono text-slate-900">{fmtMoney(declTotals.tdl + declTotals.rav)}</strong>
                 </div>
                 <div className="flex justify-between pt-2 text-sm">
-                  <span className="font-extrabold text-[#1E1060]">Total Impôts sur salaires</span>
+                  <span className="font-extrabold text-[#1E1060]">Total DGI</span>
                   <strong className="font-mono font-extrabold text-emerald-700">
-                    {fmtMoney(declTotals.irpp + declTotals.cac + declTotals.tdl + declTotals.rav + declTotals.cf)}
+                    {fmtMoney(declTotals.irpp + declTotals.cac + declTotals.tdl + declTotals.rav)}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            {/* Carte 3 : Conformité CFC (1% sal. + 1,5% pat.) & FNE (1% pat.) */}
+            <div className="bg-white rounded-2xl p-5 border border-[#EDE9FE] shadow-sm space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-blue-700" />
+                  <h3 className="text-xs font-extrabold text-[#1E1060] uppercase tracking-wide">
+                    CFC &amp; FNE mensuel
+                  </h3>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                  CFC 2,5% · FNE 1%
+                </span>
+              </div>
+              <div className="space-y-1.5 text-xs tabular-nums">
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-700">CFC Salarial (1%) + Patronal (1,5%)</span>
+                  <strong className="font-mono text-slate-900">{fmtMoney(declTotals.cfSal + declTotals.cfPat)}</strong>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-700">FNE Patronal (1% masse brute)</span>
+                  <strong className="font-mono text-slate-900">{fmtMoney(declTotals.fnePat)}</strong>
+                </div>
+                <div className="flex justify-between pt-2 text-sm">
+                  <span className="font-extrabold text-[#1E1060]">Total CFC + FNE</span>
+                  <strong className="font-mono font-extrabold text-blue-700">
+                    {fmtMoney(declTotals.cfSal + declTotals.cfPat + declTotals.fnePat)}
                   </strong>
                 </div>
               </div>
@@ -1729,7 +1890,7 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
 
           <div className="bg-white rounded-2xl border border-[#EDE9FE] shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-[#EDE9FE] text-xs font-extrabold text-[#1E1060]">
-              Détail nominatif des retenues sociales et fiscales ({periodBulletins.length} bulletin(s))
+              Détail nominatif CNPS, IRPP + CAC et CFC / FNE ({periodBulletins.length} bulletin(s))
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs tabular-nums">
@@ -1738,28 +1899,115 @@ export const PaieModule: React.FC<PaieModuleProps> = ({ initialTab, activeYear }
                     <th className="px-4 py-3">Matricule</th>
                     <th className="px-4 py-3">N° CNPS</th>
                     <th className="px-4 py-3">Salarié</th>
-                    <th className="px-4 py-3 text-right">CNPS Sal.</th>
-                    <th className="px-4 py-3 text-right">CNPS Pat.</th>
+                    <th className="px-4 py-3 text-right">CNPS (Sal.+Pat.)</th>
                     <th className="px-4 py-3 text-right">IRPP + CAC</th>
-                    <th className="px-4 py-3 text-right">TDL + RAV + CF</th>
+                    <th className="px-4 py-3 text-right">TDL + RAV</th>
+                    <th className="px-4 py-3 text-right">CFC (1%+1,5%)</th>
+                    <th className="px-4 py-3 text-right">FNE (1%)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {periodBulletins.map((b) => {
                     const emp = employeeMap.get(b.employeeId);
                     const br = getOtherDeductionsBreakdown(b);
+                    const brut = Number(b.brut || 0);
+                    const cfSal = br.cf > 0 ? br.cf : Math.round((Number(b.salaireImposable) || brut) * 0.01);
+                    const cfPat = Math.round(brut * 0.015);
+                    const fnePat = Math.round(brut * 0.01);
                     return (
                       <tr key={b.id} className="border-b border-slate-100">
                         <td className="px-4 py-2.5 font-mono font-bold text-slate-700">{emp?.matricule || '—'}</td>
                         <td className="px-4 py-2.5 font-mono text-slate-700">{emp?.numeroCNSS || '—'}</td>
                         <td className="px-4 py-2.5 font-bold text-slate-900">{normalizeEmployeeName(b.employeeName)}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">{fmtMoney(Number(b.totalCotisationsSalariales))}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">{fmtMoney(Number(b.totalCotisationsPatronales))}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">{fmtMoney(Number(b.irpp) + br.cac)}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">{fmtMoney(br.tdl + br.rav + br.cf)}</td>
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">
+                          {fmtMoney(Number(b.totalCotisationsSalariales) + Number(b.totalCotisationsPatronales))}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">
+                          {fmtMoney(Number(b.irpp) + br.cac)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">
+                          {fmtMoney(br.tdl + br.rav)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">{fmtMoney(cfSal + cfPat)}</td>
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-800">{fmtMoney(fnePat)}</td>
                       </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Checklist légale complète des 8 documents RH Cameroun */}
+          <div className="bg-white rounded-2xl border border-[#EDE9FE] shadow-sm overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#EDE9FE] text-xs font-extrabold text-[#1E1060]">
+              Référentiel des documents RH &amp; conformité sociale (Code du travail camerounais)
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-[#EDE9FE] text-left text-[10px] uppercase tracking-wider text-slate-700 font-extrabold">
+                    <th className="px-4 py-2.5">Document</th>
+                    <th className="px-4 py-2.5">Caractère</th>
+                    <th className="px-4 py-2.5">Échéance / Moment</th>
+                    <th className="px-4 py-2.5 text-right">Accès direct</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  <tr>
+                    <td className="px-4 py-2 font-bold text-slate-900">Certificat de travail (Art. 44)</td>
+                    <td className="px-4 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">Obligatoire (légal)</span></td>
+                    <td className="px-4 py-2 text-slate-700">Au départ du salarié</td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={() => setTab('contrats')} className="text-[11px] font-bold text-[#6B4EFF] hover:underline">Ouvrir Contrats →</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2 font-bold text-slate-900">Reçu pour solde de tout compte</td>
+                    <td className="px-4 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">Pratique (facultatif)</span></td>
+                    <td className="px-4 py-2 text-slate-700">Au départ du salarié</td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={() => setTab('contrats')} className="text-[11px] font-bold text-[#6B4EFF] hover:underline">Ouvrir Contrats →</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2 font-bold text-slate-900">Bulletin de paie individuel (Art. 69(2))</td>
+                    <td className="px-4 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">Obligatoire (légal)</span></td>
+                    <td className="px-4 py-2 text-slate-700">Chaque mois lors du paiement</td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={() => setTab('bulletins')} className="text-[11px] font-bold text-[#6B4EFF] hover:underline">Voir Bulletins →</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2 font-bold text-slate-900">Justificatif de paiement des salaires (Art. 69(1))</td>
+                    <td className="px-4 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">Obligatoire (légal)</span></td>
+                    <td className="px-4 py-2 text-slate-700">Chaque mois (à présenter à l&apos;Inspection)</td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={handleDownloadPaymentProof} className="text-[11px] font-bold text-[#6B4EFF] hover:underline">Télécharger PDF →</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2 font-bold text-slate-900">Déclaration mensuelle CNPS</td>
+                    <td className="px-4 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">Obligatoire (légal)</span></td>
+                    <td className="px-4 py-2 text-slate-700">Au plus tard le 15 du mois suivant</td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={handleExportCnpsMonthlyCsv} className="text-[11px] font-bold text-[#6B4EFF] hover:underline">Exporter CSV →</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2 font-bold text-slate-900">Déclaration IRPP + CAC &amp; CFC + FNE</td>
+                    <td className="px-4 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">Obligatoire (légal)</span></td>
+                    <td className="px-4 py-2 text-slate-700">Au plus tard le 15 du mois suivant</td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={handleExportDipeCsv} className="text-[11px] font-bold text-[#6B4EFF] hover:underline">Exporter DIPE →</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2 font-bold text-slate-900">Attestation de Conformité Sociale (ACS)</td>
+                    <td className="px-4 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">Selon les besoins</span></td>
+                    <td className="px-4 py-2 text-slate-700">Valable jusqu&apos;au 15 du mois (3 000 FCFA)</td>
+                    <td className="px-4 py-2 text-right text-[11px] font-semibold text-slate-600">Suivi ci-dessus ↑</td>
+                  </tr>
                 </tbody>
               </table>
             </div>

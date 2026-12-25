@@ -520,10 +520,20 @@ export const api = {
     request<{ deleted: boolean }>(`/paie/bulletins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   downloadBulletinPdf: (id: string, filename: string) =>
     downloadFile(`/paie/bulletins/${encodeURIComponent(id)}/pdf`, filename),
+  downloadPaymentProofPdf: (year?: number, month?: number) => {
+    const qs = new URLSearchParams();
+    if (year) qs.set('year', String(year));
+    if (month) qs.set('month', String(month));
+    const suffix = year && month ? `${year}-${String(month).padStart(2, '0')}` : year ? `${year}` : 'global';
+    return downloadFile(
+      `/paie/bulletins/justificatif-paiement/pdf${qs.toString() ? `?${qs.toString()}` : ''}`,
+      `justificatif-paiement-salaires-${suffix}.pdf`,
+    );
+  },
   downloadRhDocumentPdf: async (
     employeeId: string,
     payload: {
-      type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail';
+      type: 'certificat-travail' | 'attestation-salaire' | 'attestation-travail' | 'solde-tout-compte';
       dateSortie?: string;
       postesSuccessifs?: Array<{ poste: string; debut: string; fin: string }>;
       destinataire?: string;
@@ -532,6 +542,8 @@ export const api = {
       lieuSignature?: string;
       dateSignature?: string;
       includeNet?: boolean;
+      modePaiement?: string;
+      soldeItems?: Array<{ label: string; amount: number; isDeduction?: boolean }>;
     },
     filename: string,
     isCsrfRetry = false,

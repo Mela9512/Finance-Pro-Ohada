@@ -7,6 +7,7 @@ import {
   Loader2,
   Plus,
   Printer,
+  Receipt,
   ShieldAlert,
   Trash2,
   X,
@@ -14,7 +15,11 @@ import {
 import { BulletinPaie, Company, Employee } from '@financepro/shared';
 import { api } from '../services/api';
 
-export type RhDocumentType = 'certificat-travail' | 'attestation-salaire' | 'attestation-travail';
+export type RhDocumentType =
+  | 'certificat-travail'
+  | 'solde-tout-compte'
+  | 'attestation-salaire'
+  | 'attestation-travail';
 
 interface RhDocumentsModalProps {
   open: boolean;
@@ -73,6 +78,8 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
   const [signataireFonction, setSignataireFonction] = useState('Directeur Général / Responsable RH');
   const [lieuSignature, setLieuSignature] = useState('');
   const [dateSignatureFr, setDateSignatureFr] = useState(() => isoToFr(todayIso));
+  const [soldeModePaiement, setSoldeModePaiement] = useState('Virement bancaire');
+  const [soldeItems, setSoldeItems] = useState<Array<{ label: string; amount: number; isDeduction?: boolean }>>([]);
 
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +102,38 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
     setSignataireFonction('La Direction Générale / Ressources Humaines');
     setLieuSignature(company?.city || 'Douala');
     setDateSignatureFr(isoToFr(todayIso));
-  }, [open, employee, initialType, company]);
+    setSoldeModePaiement(employee.modePaiement || 'Virement bancaire');
+    const restConges = Math.max(0, Number(employee.congesAcquis ?? 0) - Number(employee.congesPris ?? 0));
+    const baseNet = Math.round(Number(latestBulletin?.net ?? employee.salaireBase ?? 0));
+    const indConges = restConges > 0 ? Math.round((Number(employee.salaireBase ?? 0) / 30) * restConges) : 0;
+    const defaultSoldeItems: Array<{ label: string; amount: number; isDeduction?: boolean }> = [
+      { label: 'Dernier salaire net dû (prorata période travaillée)', amount: baseNet, isDeduction: false },
+    ];
+    if (indConges > 0) {
+      defaultSoldeItems.push({
+        label: `Indemnité compensatrice de congés payés non pris (${restConges} j)`,
+        amount: indConges,
+        isDeduction: false,
+      });
+    } else {
+      defaultSoldeItems.push({
+        label: 'Indemnité compensatrice de congés payés',
+        amount: 0,
+        isDeduction: false,
+      });
+    }
+    defaultSoldeItems.push({
+      label: 'Indemnité de préavis / licenciement / fin de contrat (si applicable)',
+      amount: 0,
+      isDeduction: false,
+    });
+    defaultSoldeItems.push({
+      label: 'Retenues / avances ou acomptes à déduire',
+      amount: 0,
+      isDeduction: true,
+    });
+    setSoldeItems(defaultSoldeItems);
+  }, [open, employee, initialType, company, latestBulletin]);
 
   if (!open || !employee) return null;
 
@@ -124,6 +162,10 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
   const brutMensuel = Number(latestBulletin?.brut ?? salaireBase);
   const netMensuel = Number(latestBulletin?.net ?? salaireBase);
   const autresPrimes = Math.max(0, brutMensuel - salaireBase - primeAnc - indLogement - indTransport - indRep);
+  const soldeTotalNet = soldeItems.reduce(
+    (acc, item) => acc + (item.isDeduction ? -Math.abs(Number(item.amount || 0)) : Math.abs(Number(item.amount || 0))),
+    0,
+  );
 
   const handleDownloadPdf = async () => {
     if (employee.id.startsWith('emp-')) {
@@ -158,6 +200,13 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
           lieuSignature: lieuSignature.trim() || undefined,
           dateSignature: dateSigIso,
           includeNet,
+          modePaiement: docType === 'solde-tout-compte' ? soldeModePaiement : undefined,
+          soldeItems:
+            docType === 'solde-tout-compte'
+              ? soldeItems
+                  .filter((i) => i.label.trim() && Number(i.amount || 0) > 0)
+                  .map((i) => ({ label: i.label.trim(), amount: Math.abs(Number(i.amount || 0)), isDeduction: Boolean(i.isDeduction) }))
+              : undefined,
         },
         `${docType}-${safeName}.pdf`,
       );
@@ -172,9 +221,11 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
   const docTitle =
     docType === 'certificat-travail'
       ? 'CERTIFICAT DE TRAVAIL'
-      : docType === 'attestation-salaire'
-        ? 'ATTESTATION DE SALAIRE'
-        : 'ATTESTATION DE TRAVAIL';
+      : docType === 'solde-tout-compte'
+        ? 'REÇU POUR SOLDE DE TOUT COMPTE'
+        : docType === 'attestation-salaire'
+          ? 'ATTESTATION DE SALAIRE'
+          : 'ATTESTATION DE TRAVAIL';
 
   return (
     <div
@@ -208,6 +259,7 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
             {(
               [
                 { id: 'certificat-travail', label: 'Certificat de travail', icon: Award },
+                { id: 'solde-tout-compte', label: 'Solde de tout compte', icon: Receipt },
                 { id: 'attestation-salaire', label: 'Attestation de salaire', icon: FileBadge },
                 { id: 'attestation-travail', label: 'Attestation de travail', icon: Briefcase },
               ] as const
@@ -377,6 +429,121 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
                       </div>
                     </div>
                   ))}
+                </div>
+              </>
+            )}
+
+            {docType === 'solde-tout-compte' && (
+              <>
+                <div className="rounded-xl bg-sky-50 border border-sky-200 p-3 text-[11px] text-sky-900 flex items-start gap-2">
+                  <ShieldAlert className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Document pratique au départ (non obligatoire) :</strong> l&apos;employeur ne peut pas imposer sa signature, mais il permet de constater clairement l&apos;ensemble des sommes versées lors de la rupture du contrat.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Date de fin de contrat</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={dateSortieFr}
+                      onChange={(e) => setDateSortieFr(maskFrDate(e.target.value))}
+                      placeholder="jj/mm/aaaa"
+                      maxLength={10}
+                      className="w-full rounded-xl px-3 py-2 text-xs font-mono border border-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Mode de règlement</label>
+                    <select
+                      value={soldeModePaiement}
+                      onChange={(e) => setSoldeModePaiement(e.target.value)}
+                      className="w-full rounded-xl px-2.5 py-2 text-xs border border-slate-200 bg-white"
+                    >
+                      <option value="Virement bancaire">Virement bancaire</option>
+                      <option value="Chèque bancaire">Chèque bancaire</option>
+                      <option value="Espèces">Espèces</option>
+                      <option value="Mobile Money (OM / MoMo)">Mobile Money (OM / MoMo)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700">Détail des sommes versées / retenues</label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSoldeItems((prev) => [...prev, { label: '', amount: 0, isDeduction: false }])
+                      }
+                      className="text-[10px] font-bold text-[#6B4EFF] hover:underline flex items-center gap-0.5"
+                    >
+                      <Plus className="w-3 h-3" /> Ajouter une ligne
+                    </button>
+                  </div>
+                  {soldeItems.map((item, idx) => (
+                    <div key={idx} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={item.label}
+                          onChange={(e) =>
+                            setSoldeItems((prev) =>
+                              prev.map((it, i) => (i === idx ? { ...it, label: e.target.value } : it)),
+                            )
+                          }
+                          placeholder="Libellé (ex: Indemnité de licenciement)"
+                          className="flex-1 rounded-lg px-2.5 py-1.5 text-xs border border-slate-200 bg-white"
+                        />
+                        {soldeItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setSoldeItems((prev) => prev.filter((_, i) => i !== idx))}
+                            className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                            title="Supprimer la ligne"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={item.isDeduction ? 'retenue' : 'gain'}
+                          onChange={(e) =>
+                            setSoldeItems((prev) =>
+                              prev.map((it, i) =>
+                                i === idx ? { ...it, isDeduction: e.target.value === 'retenue' } : it,
+                              ),
+                            )
+                          }
+                          className="rounded-lg px-2 py-1 text-[11px] font-semibold border border-slate-200 bg-white"
+                        >
+                          <option value="gain">+ Somme versée</option>
+                          <option value="retenue">− Retenue / Avance</option>
+                        </select>
+                        <input
+                          type="number"
+                          min={0}
+                          value={item.amount || ''}
+                          onChange={(e) =>
+                            setSoldeItems((prev) =>
+                              prev.map((it, i) =>
+                                i === idx ? { ...it, amount: Math.max(0, Number(e.target.value || 0)) } : it,
+                              ),
+                            )
+                          }
+                          placeholder={`Montant (${cur})`}
+                          className="rounded-lg px-2 py-1 text-[11px] font-mono border border-slate-200 bg-white text-right"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                    <span className="font-bold text-emerald-900">Net total à verser</span>
+                    <span className="font-black font-mono text-emerald-800">{fmtMoney(Math.max(0, soldeTotalNet))}</span>
+                  </div>
                 </div>
               </>
             )}
@@ -553,6 +720,80 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
                 </div>
               )}
 
+              {docType === 'solde-tout-compte' && (
+                <div className="space-y-4 text-xs leading-relaxed text-justify">
+                  <p>
+                    Je soussigné(e), <strong>{civ} {empName}</strong> (Matricule :{' '}
+                    <strong className="font-mono">{employee.matricule}</strong>
+                    {employee.numeroCNSS ? ` — N° CNPS : ${employee.numeroCNSS}` : ''}), ayant occupé le poste de{' '}
+                    <strong>{employee.poste}</strong> du <strong>{dateEntreeLong}</strong> au{' '}
+                    <strong>{dateSortieLong}</strong> au sein de <strong>{compName}</strong>, reconnais avoir reçu ce
+                    jour pour solde de tout compte, par <strong>{soldeModePaiement}</strong>, la somme nette totale de{' '}
+                    <strong>{fmtMoney(Math.max(0, soldeTotalNet))}</strong>, décomposée comme suit :
+                  </p>
+                  <table className="w-full border-collapse border border-slate-300 text-xs tabular-nums">
+                    <thead>
+                      <tr className="bg-slate-100 text-[#1E1060]">
+                        <th className="border border-slate-300 px-3 py-2 text-left">Nature des sommes</th>
+                        <th className="border border-slate-300 px-3 py-2 text-right">Montant ({cur})</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {soldeItems
+                        .filter((i) => i.label.trim() && Number(i.amount || 0) > 0)
+                        .map((item, idx) => (
+                          <tr key={idx}>
+                            <td className="border border-slate-300 px-3 py-1.5">
+                              {item.isDeduction ? `Déduction : ${item.label}` : item.label}
+                            </td>
+                            <td className="border border-slate-300 px-3 py-1.5 text-right font-mono">
+                              {item.isDeduction ? `- ${fmtMoney(item.amount)}` : fmtMoney(item.amount)}
+                            </td>
+                          </tr>
+                        ))}
+                      <tr className="font-extrabold" style={{ backgroundColor: '#D9EAD9' }}>
+                        <td className="border border-slate-300 px-3 py-2">NET TOTAL PERÇU POUR SOLDE DE TOUT COMPTE</td>
+                        <td className="border border-slate-300 px-3 py-2 text-right font-mono">
+                          {fmtMoney(Math.max(0, soldeTotalNet))}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p>
+                    Cette somme m&apos;est versée pour règlement définitif de tous salaires, primes, heures
+                    supplémentaires, indemnités de congés payés et toutes autres indemnités dus au titre de
+                    l&apos;exécution et de la cessation de mon contrat de travail.
+                  </p>
+                  <p className="text-[11px] text-slate-600 italic">
+                    Établi en deux (2) exemplaires originaux dont un remis au salarié. Document à caractère facultatif
+                    établi pour constater le règlement des sommes dues au départ.
+                  </p>
+                  <div className="pt-2 text-right text-xs">
+                    Fait à <strong>{lieuSignature || 'Douala'}</strong>, le <strong>{dateSigLong}</strong>
+                  </div>
+                  <div className="grid grid-cols-2 gap-6 pt-3">
+                    <div className="border border-slate-300 rounded-lg p-3 text-center min-h-[115px] flex flex-col justify-between">
+                      <div>
+                        <div className="font-bold text-slate-900">Pour l&apos;Employeur</div>
+                        <div className="text-[10px] text-slate-500">{signataireFonction}</div>
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-800 pt-8">{signataireNom}</div>
+                    </div>
+                    <div className="border border-slate-300 rounded-lg p-3 text-center min-h-[115px] flex flex-col justify-between">
+                      <div>
+                        <div className="font-bold text-slate-900">Le Salarié</div>
+                        <div className="text-[10px] text-slate-500 italic">
+                          Mention manuscrite « Lu et approuvé, bon pour solde de tout compte »
+                        </div>
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-800 pt-6">
+                        {civ} {empName}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {docType === 'attestation-salaire' && (
                 <div className="space-y-4 text-xs leading-relaxed text-justify">
                   <p>
@@ -668,17 +909,19 @@ export const RhDocumentsModal: React.FC<RhDocumentsModalProps> = ({
                 </div>
               )}
 
-              {/* Bloc signature */}
-              <div className="pt-6 flex justify-end">
-                <div className="text-center text-xs w-64 space-y-1">
-                  <div>
-                    Fait à <strong>{lieuSignature || 'Douala'}</strong>, le <strong>{dateSigLong}</strong>
+              {/* Bloc signature (hors Solde de tout compte qui a un double bloc Employeur + Salarié) */}
+              {docType !== 'solde-tout-compte' && (
+                <div className="pt-6 flex justify-end">
+                  <div className="text-center text-xs w-64 space-y-1">
+                    <div>
+                      Fait à <strong>{lieuSignature || 'Douala'}</strong>, le <strong>{dateSigLong}</strong>
+                    </div>
+                    <div className="font-bold pt-2">{signataireFonction}</div>
+                    <div className="text-[10px] text-slate-500 italic">(Cachet et signature)</div>
+                    <div className="pt-10 font-bold text-slate-900">{signataireNom}</div>
                   </div>
-                  <div className="font-bold pt-2">{signataireFonction}</div>
-                  <div className="text-[10px] text-slate-500 italic">(Cachet et signature)</div>
-                  <div className="pt-10 font-bold text-slate-900">{signataireNom}</div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
